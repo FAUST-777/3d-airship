@@ -67,3 +67,12 @@ progress::-moz-progress-bar{background:#8be2c5}
 .part button{font-size:12px;padding:.4rem .55rem}
 .drawer footer{margin-top:12px;color:#ffe0a4}
 @media(max-width:700px){.top,.bottom{left:10px;right:10px}.top{top:10px}.brand{padding:7px 9px;gap:6px}.brand strong{font-size:14px}.brand-mark{font-size:19px}.brand small{font-size:10px}.top button{padding:.46rem .56rem}.top nav{gap:4px}#radar-panel{right:10px;top:65px;width:119px;padding:5px}.keys{display:none}.bottom{bottom:max(11px,env(safe-area-inset-bottom))}.drawer{inset:auto 8px 68px auto;width:calc(100vw - 16px);max-height:50dvh}.ship-status{min-width:176px}.drawer header{align-items:flex-start}.part{grid-template-columns:50px 1fr auto}.part img{width:50px}.part-actions{flex-direction:column}.part button{padding:.27rem .4rem}}
+
+.paint-options{display:grid;gap:8px}
+.paint-row{display:grid;grid-template-columns:minmax(6.2rem,1fr) auto auto;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#182f3d;font-size:13px}
+.paint-row select{grid-column:2/4;max-width:160px;justify-self:end}
+.paint-row button{padding:.3rem .5rem;font-size:12px}
+.paint-row input[type=color]{width:37px;height:30px;padding:1px;border:1px solid var(--line);border-radius:4px;background:#142936}
+.paint-swatches{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px}
+.paint-swatches button{width:18px;height:18px;border:1px solid #d4e0e878;padding:0}
+.paint-swatches button[aria-pressed=true]{outline:1px solid #fff;outline-offset:2px}

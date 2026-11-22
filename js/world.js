@@ -59,16 +59,21 @@ function floatingIsland(spec, streams) {
   mesh(g,terrain,lit('#ffffff',{vertexColors:true,side:T.DoubleSide}));
 
   const riverPoints = [[-0.49,0,0.11],[-0.25,0,0.05],[0.01,0,0.18],[0.27,0,0.15],[0.53,0,0.03],[0.79,0,-0.03],[1.01,0,0]];
-  const river = new T.CatmullRomCurve3(riverPoints.map(([x,,z]) => point(x*r,0.64,z*r)));
-  const water = new T.MeshPhongMaterial({color:0x55c9e5,shininess:65,emissive:0x123650});
-  const stream = mesh(g,new T.TubeGeometry(river,28,r*0.068,7,false),water);
-  stream.scale.y = 0.58;
-  stream.position.y = 0.4;
+  const river = new T.CatmullRomCurve3(riverPoints.map(([x,,z]) => point(x*r,0.52,z*r)));
+  const riverVertices=[], riverIndices=[];
+  for(let i=0;i<=32;i++){
+    const t=i/32,p=river.getPoint(t),v=river.getTangent(t),w=r*(0.045+0.032*Math.min(1,t*6));
+    for(const side of [-1,1])riverVertices.push(p.x+side*v.z*w,p.y,p.z-side*v.x*w);
+    if(i>0){const k=i*2;riverIndices.push(k-2,k,k-1,k-1,k,k+1);}
+  }
+  const bed=new T.BufferGeometry();
+  bed.setAttribute('position',new T.Float32BufferAttribute(riverVertices,3));bed.setIndex(riverIndices);bed.computeVertexNormals();
+  mesh(g,bed,new T.MeshPhongMaterial({color:0x55c9e5,shininess:38,emissive:0x123650,side:T.DoubleSide}));
   const height = depth+9, width = r*0.16;
   const fall = new T.BufferGeometry();
   fall.setAttribute('position',new T.Float32BufferAttribute([
-    r*0.988,0.8,-width/2, r*1.04,0.33,-width/2, r*1.035,-height,-width*0.75,
-    r*0.99,0.8,width/2, r*1.04,0.33,width/2, r*1.035,-height,width*0.75
+    r*0.988,0.52,-width/2, r*1.04,0.33,-width/2, r*1.035,-height,-width*0.75,
+    r*0.99,0.52,width/2, r*1.04,0.33,width/2, r*1.035,-height,width*0.75
   ],3));
   fall.setIndex([0,3,1,1,3,4,1,4,2,2,4,5]);
   fall.setAttribute('uv',new T.Float32BufferAttribute([0,1,0,0.98,0,0,1,1,1,0.98,1,0],2));

@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111e29">
-  <title>星際快遞 3D</title>
+  <title>漂浮國度</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="flight" aria-label="3D flight">
     <canvas id="view" tabindex="0" aria-label="3D flight"></canvas>
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><strong data-t="title">星際快遞 3D</strong><small data-t="sector">浮島試航區</small></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><strong data-t="title">漂浮國度</strong><small data-t="sector">浮島試航區</small></div></div>
       <nav aria-label="Game">
         <button id="hangar" data-t="hangar">機庫</button>
         <button id="settings" data-t="settings">設定</button>
@@ -39,6 +39,7 @@
     <header><div><h1 id="hangar-title" data-t="hangar">機庫</h1><p data-t="hangarHint">換裝後可直接在畫面檢視。試航價以本機版為準。</p></div><button class="close" data-aria="close" type="button">×</button></header>
     <div id="slots" class="slots"></div>
     <div id="weapon-mounts" class="slots" hidden></div>
+    <div id="paint-options" class="paint-options" hidden></div>
     <div id="parts" class="part-list"></div>
     <footer><button id="rotate" data-t="rotate">旋轉預覽</button><strong>◆ <span id="hangar-credits"></span></strong></footer>
   </dialog>

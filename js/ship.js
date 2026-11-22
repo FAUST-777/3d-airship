@@ -9,7 +9,7 @@ export const sample = {
 export const starters = Object.fromEntries(Object.entries(sample).map(([slot,ids])=>[slot,ids[0]]));
 const metal = '#5d6567', steel = '#8a9291', dark = '#2a3038', black = '#181f29', warm = '#75504a', bolt = '#a6a8a0';
 const cyan = '#51ddef', red = '#ed5269', magenta = '#ec67aa';
-const geometries = new Map(), materials = new Map();
+const geometries = new Map(), materials = new Map(), decals = new Map();
 function geometry(key, create) {
   if (!geometries.has(key)) geometries.set(key,create());
   return geometries.get(key);
@@ -96,7 +96,7 @@ function hull(g,i) {
       const z=-3.78+n*1.39;
       const plate=solid(g,edge*0.91,0.08,z,.42,.60,1.19,0.82,metal);
       plate.rotation.z=side*-0.31;
-      box(g,edge*0.937,0.36,z-.39,0.048,0.10,0.18,n%2?cyan:red,true);
+      box(g,edge*0.937,0.36,z-.39,0.048,0.10,0.18,n%2?cyan:red,true).userData.paintRole='trim';
       box(g,edge*0.91,-0.34,z+.14,0.12,0.07,0.48,'#253a43');
     }
     for(const z of [-3.8,-2.3,-0.8,0.7,2.2]){
@@ -147,10 +147,12 @@ function bridge(g,i) {
   solid(g,0,0.92,0.2,width*0.8,0.18,0.97,0.75,steel);
   for(const col of [-1,0,1]) {
     const window=box(g,col*0.46,0.69,-0.64,0.35,i===2?0.34:0.15,0.055,tint,true);
+    window.userData.paintRole='glass';
     window.rotation.x=i===2?-0.42:-0.26;
   }
   for(const s of [-1,1]) {
     const pane=box(g,s*width*0.437,0.7,-0.09,0.045,i===2?0.32:0.105,0.72,tint,true);
+    pane.userData.paintRole='glass';
     pane.rotation.y=s*0.11;
     box(g,s*0.61,0.26,0.54,0.49,0.25,0.42,black);
   }
@@ -165,7 +167,7 @@ function bridge(g,i) {
 }
 function cargo(g,i) {
   const color=[magenta,cyan,cyan][i], width=[1.83,2.27,2.12][i];
-  solid(g,0,0.28,0,width,0.68,1.83,i===1?0.78:1,i===2?'#43595b':dark);
+  solid(g,0,0.28,0,width,0.83,1.83,1,i===2?'#43595b':dark);
   solid(g,0,0.6,0,width*0.95,0.16,1.78,1,metal);
   for (const side of [-1,1]){
     for(const z of [-0.68,0.61]) solid(g,side*width*0.395,0.33,z,0.25,0.76,0.24,1,steel);
@@ -195,8 +197,9 @@ function engine(g,i) {
     tube(g,x,y,0.43,r,r*0.87,0.89,metal);
     tube(g,x,y,0.83,r*1.12,r*1.05,0.17,warm);
     tube(g,x,y,0.93,r*0.74,r*0.74,0.06,black);
-    tube(g,x,y,0.975,r*0.51,r*0.51,0.05,fire,'z',10,true);
+    tube(g,x,y,0.975,r*0.51,r*0.51,0.05,fire,'z',10,true).userData.paintRole='glow';
     const jet=tube(g,x,y,1.23,r*0.31,0,0.62,fire,'z',8,true);
+    jet.userData.paintRole='flame';
     jets.push(jet);
   }
   for(const side of [-1,1]){
@@ -276,11 +279,13 @@ function missile(g,i) {
   bolts(g,width*.39,.68,[-.25,.32]);
   g.userData.muzzle=new T.Vector3(0,i===2?1.56:i===3?1.1:1.37,0);
 }
-export const mountCounts = { main:3, gun:6, missile:5 };
+export const mountCounts = { main:4, gun:6, missile:5 };
 export function weaponLoadout(equipment,slot){
-  return Array.isArray(equipment[slot])?equipment[slot]:Array(mountCounts[slot]).fill(equipment[slot]);
+  const value=equipment[slot];
+  if(slot==='main'&&Array.isArray(value)&&value.length===3)return [...value,starters.main];
+  return Array.isArray(value)?value:Array(mountCounts[slot]).fill(value);
 }
-export function buildShip(equipment) {
+export function buildShip(equipment,look={}) {
   const model=new T.Group(), mounts={main:[],gun:[],missile:[]};
   const variant=(slot,id=equipment[slot])=>Math.max(0,sample[slot].indexOf(id));
   const {width,length}=hull(model,variant('hull'));
@@ -297,14 +302,14 @@ export function buildShip(equipment) {
   tube(bridgeMount,0,1.55,0.29,0.033,0.051,1.22,steel,'y');
   box(bridgeMount,0,2.19,0.29,0.087,0.088,0.087,red,true);
   tube(bridgeMount,-0.43,1.12,0.38,0.065,0.09,0.52,bolt,'y');
-  const cargoMount=fit('cargo',0,-2.67,0.45,cargo);
-  cargoMount.scale.set(1.45,1.3,2.58);
+  const cargoMount=fit('cargo',0,-3.06,0.45,cargo);
+  cargoMount.scale.set(1.45,1.95,2.58);
   const engines=fit('engine',0,-0.29,length/2-0.06,(g,i)=>{g.userData.jets=engine(g,i);});
   engines.scale.setScalar(1.19);
   const main=weaponLoadout(equipment,'main'), guns=weaponLoadout(equipment,'gun'), missiles=weaponLoadout(equipment,'missile');
-  for(const [index,[x,y,z]] of [[0,0.83,-5.23],[0,1.16,-3.67],[0,1.45,-2.0]].entries()){
+  for(const [index,[x,y,z]] of [[0,0.80,-5.66],[0,1.03,-4.45],[0,1.22,-3.24],[0,1.45,-2.0]].entries()){
     if(index>0)tube(model,x,y-0.14,z,0.43,0.53,index===2?0.53:0.25,dark,'y');
-    const g=group(x,y,z);g.scale.setScalar(0.77);
+    const g=group(x,y,z);g.scale.setScalar(0.66);
     weapon(g,'main',variant('main',main[index]));
     mounts.main.push(g);
   }
@@ -324,5 +329,46 @@ export function buildShip(equipment) {
     const g=group(0,y,z);g.scale.set(0.78,0.76,0.57);
     missile(g,variant('missile',missiles[index]));mounts.missile.push(g);
   }
-  return {model,mounts,jets:engines.userData.jets,hp:parts[equipment.hull].hp};
+  if(look.stripe)for(const side of (look.stripe===2?[-1,1]:[0])){
+    box(model,side*.24,1.236,-.10,.085,.028,8.3,look.trim||'#e0b27b',true).userData.paintRole='trim';
+  }
+  const paintMaterials=new Map();
+  const slotByMount=new Map(Object.entries(mounts).flatMap(([slot,value])=>(Array.isArray(value)?value:[value]).map(g=>[g,slot])));
+  for(const root of model.children){
+    const slot=slotByMount.get(root)||'hull';
+    root.traverse(node=>{
+      if(!node.isMesh)return;
+      const base=node.material, emissive=base.emissiveIntensity>0&&base.emissive.getHex()!==0;
+      const role=node.userData.paintRole||(emissive?'lights':'body');
+      const body=look[slot]||(['main','gun','missile'].includes(slot)?look.wpn:'')||look.hull;
+      const hex=role==='body'?body:look[role];
+      if(!hex&&(role!=='body'||!look.finish))return;
+      const key='paint:'+base.uuid+':'+role+':'+(hex||'')+':'+(look.finish||'');
+      if(!paintMaterials.has(key)){
+        const m=base.clone();
+        if(hex){
+          m.color.set(hex);
+          if(role==='body')m.color.multiplyScalar(.42+base.color.getHSL({}).l*.75);
+          else m.emissive.set(hex);
+        }
+        if(role==='body'&&look.finish){
+          m.metalness=look.finish==='metal'?.83:.18;
+          m.roughness=look.finish==='metal'?.32:.87;
+        }
+        paintMaterials.set(key,m);
+      }
+      node.material=paintMaterials.get(key);
+    });
+  }
+  if(look.decal){
+    if(!decals.has(look.decal)){
+      const texture=new T.TextureLoader().load('assets/logo/'+look.decal+'.png');
+      texture.colorSpace=T.SRGBColorSpace;
+      decals.set(look.decal,new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    }
+    const emblem=new T.Mesh(geometry('faction badge',()=>new T.PlaneGeometry(.76,.76)),decals.get(look.decal));
+    emblem.position.set(0,1.245,-.61);emblem.rotation.x=-Math.PI/2;
+    model.add(emblem);
+  }
+  return {model,mounts,jets:engines.userData.jets,hp:parts[equipment.hull].hp,disposePaint:()=>{for(const m of paintMaterials.values())m.dispose();}};
 }

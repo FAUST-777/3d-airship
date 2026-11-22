@@ -27,19 +27,33 @@ const links={
   zombie:'https://zombie-king.vercel.app',
   knights:'https://github.com/FAUST-777/meowoof-knights',
 };
+const bodyColors=['#3f5f5c','#2f4a4f','#4a5560','#28304a','#3a2346','#5a3a3a','#2b2b2b','#6b6f5a','#c8ccd8','#4a2a22','#b8932a','#6f9ea8','#7a7f8c','#c86a9e','#2a5a8a','#8a2a2a'];
+const neonColors=['#ff4d5a','#2fe6ff','#ff4fd8','#ff9a3c','#ffd23f','#7cff4f','#b57bff','#ffffff'];
+const paintFields={hull:'paintBody',bridge:'bridge',bow:'bow',engine:'engine',cargo:'cargo',wpn:'paintWeapons',main:'main',gun:'gun',missile:'missile',trim:'trim',glow:'glow',flame:'flame',lights:'lights',glass:'glass'};
+const finishes={ '':'original',metal:'metal',matte:'matte' };
+const stripes={0:'none',1:'single',2:'double'};
+const badges={ '':'none',bio:'badgeBio',boss:'badgeBoss',cat:'badgeCat',eco:'badgeEco',heavy:'badgeHeavy',rift:'badgeRift',tsmc:'badgeTsmc' };
+function validLook(value){
+  const look={};
+  for(const key of Object.keys(paintFields))if(typeof value?.[key]==='string'&&/^#[0-9a-f]{6}$/i.test(value[key]))look[key]=value[key].toLowerCase();
+  if(value?.finish==='metal'||value?.finish==='matte')look.finish=value.finish;
+  if(value?.stripe===1||value?.stripe===2)look.stripe=value.stripe;
+  if(value?.decal&&Object.hasOwn(badges,value.decal))look.decal=value.decal;
+  return look;
+}
 const weaponSlots=Object.keys(mountCounts);
 const allLoadouts=equipment=>Object.fromEntries(weaponSlots.map(slot=>[slot,[...weaponLoadout(equipment,slot)]]));
-const fresh=()=>({version:1,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
+const fresh=()=>({version:1,look:{},credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
 function validSave(value) {
   if(value?.version!==1||!Number.isSafeInteger(value.credits)||value.credits<0||!Array.isArray(value.owned)) return null;
   if(!value.equipment) return null;
   const loadouts=allLoadouts(value.equipment);
-  const ownedPart=(slot,id)=>sample[slot].includes(id)&&value.owned.includes(id);
+  const ownedPart=(slot,id)=>sample[slot].includes(id)&&(value.owned.includes(id)||id===starters[slot]);
   if(!weaponSlots.every(slot=>loadouts[slot].length===mountCounts[slot]&&loadouts[slot].every(id=>ownedPart(slot,id)))) return null;
   if(!slots.every(slot=>mountCounts[slot]||ownedPart(slot,value.equipment[slot]))) return null;
   if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.hypot(value.x,value.z)>bounds+1) return null;
   const {equipment,credits,x,z,yaw}=value;
-  return {version:1,equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
+  return {version:1,look:validLook(value.look),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
     hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...value.owned.filter(id=>credit.has(id))])]};
 }
 let state=validSave(getLocal(SAVE))||fresh();
@@ -78,14 +92,55 @@ function setupLocale(){
   $('volume').value=settings.bgmVol; $('volume-out').value=settings.bgmVol+'%';
   redrawHangar(); updateHud();
 }
+function drawPaint(){
+  const panel=$('paint-options');
+  function set(key,value){
+    state.look=validLook({...state.look,[key]:value});
+    rebuildShip();drawPaint();
+  }
+  const row=(key,label)=>{
+    const el=document.createElement('div'),title=document.createElement('label');
+    el.className='paint-row';title.textContent=t(label);title.htmlFor='paint-'+key;el.append(title);
+    return el;
+  };
+  const colors=Object.entries(paintFields).map(([key,label],index)=>{
+    const el=row(key,label),input=document.createElement('input'),reset=document.createElement('button'),swatches=document.createElement('div');
+    const palette=index<9?bodyColors:neonColors;
+    input.id='paint-'+key;input.type='color';input.value=state.look[key]||palette[0];
+    input.onchange=()=>set(key,input.value);
+    reset.textContent=t('original');reset.onclick=()=>set(key,'');
+    swatches.className='paint-swatches';
+    for(const color of palette){
+      const swatch=document.createElement('button');
+      swatch.style.backgroundColor=color;swatch.title=color;
+      swatch.setAttribute('aria-label',t(label)+' '+color);
+      swatch.setAttribute('aria-pressed',String(state.look[key]===color));
+      swatch.onclick=()=>set(key,color);swatches.append(swatch);
+    }
+    el.append(input,reset,swatches);return el;
+  });
+  const selects=Object.entries({finish:finishes,stripe:stripes,decal:badges}).map(([key,choices])=>{
+    const el=row(key,key),input=document.createElement('select');
+    input.id='paint-'+key;
+    for(const [value,label] of Object.entries(choices))input.add(new Option(t(label),value));
+    input.value=state.look[key]??(key==='stripe'?'0':'');
+    input.onchange=()=>set(key,key==='stripe'?Number(input.value):input.value);
+    el.append(input);return el;
+  });
+  panel.replaceChildren(...colors,...selects);
+}
 function redrawHangar(){
-  $('slots').replaceChildren(...slots.map(slot=>{
+  $('slots').replaceChildren(...[...slots,'paint'].map(slot=>{
     const button=document.createElement('button'); button.dataset.slot=slot;
     button.textContent=t(slot); button.setAttribute('aria-pressed',String(selected===slot));
     button.onclick=()=>{selected=slot;selectedMount=0;previewPart=null;rebuildShip();redrawHangar();};
     return button;
   }));
   const mountList=$('weapon-mounts');
+  const paint=selected==='paint';
+  $('parts').hidden=paint;$('paint-options').hidden=!paint;
+  $('hangar-credits').textContent=format(state.credits);
+  if(paint){mountList.hidden=true;drawPaint();return;}
   mountList.hidden=!mountCounts[selected];
   if(!mountList.hidden) mountList.replaceChildren(...Array.from({length:mountCounts[selected]},(_,index)=>{
     const button=document.createElement('button');
@@ -142,11 +197,11 @@ function updateHud(){
 }
 function rebuildShip(){
   if(!scene) return;
-  if(ship) scene.remove(ship.model);
+  if(ship){scene.remove(ship.model);ship.disposePaint();}
   const equipment={...state.equipment,...allLoadouts(state.equipment)};
   if(previewPart&&mountCounts[previewPart.slot]) equipment[previewPart.slot][previewPart.mount]=previewPart.id;
   else if(previewPart) equipment[previewPart.slot]=previewPart.id;
-  ship=buildShip(equipment);
+  ship=buildShip(equipment,state.look);
   scene.add(ship.model);
   syncShip(0,0);
 }
@@ -179,7 +234,7 @@ function save(){
 }
 function download(){
   const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
-  const link=document.createElement('a');link.href=url;link.download='neon-freight-3d-save.json';link.click();
+  const link=document.createElement('a');link.href=url;link.download='3d-airship-save.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function loadValue(value){
@@ -408,7 +463,7 @@ function combat(dt){
     };
     for(const [index,mount] of ship.mounts.main.entries()){
       mount.rotation.y=clamp(aim,-1.22,1.22);
-      fire('main',index,mount,1);
+      fire('main',index,mount,3/mountCounts.main);
     }
     const side=aim>0?-1:1;
     for(const mount of ship.mounts.gun){
