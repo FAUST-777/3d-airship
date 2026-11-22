@@ -83,8 +83,8 @@ progress::-moz-progress-bar{background:#8be2c5}
 #captain-icon,#captain-faction{width:24px;height:24px;object-fit:contain}
 .captain-drawer{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(470px,94vw);max-height:90dvh}
 .captain-drawer::backdrop{background:#102230ab}
-.captain-editor{display:grid;grid-template-columns:104px 1fr;gap:14px;margin:12px 0}
-#captain-preview{width:104px;height:104px}
+.captain-editor{display:grid;grid-template-columns:152px 1fr;gap:14px;margin:12px 0}
+#captain-preview{width:152px;height:152px}
 #captain-fields{display:grid;gap:5px}
 #captain-fields label,.captain-name-label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
 #captain-fields select,.captain-drawer header select{padding:.25rem .4rem;max-width:126px;font-size:12px}
@@ -94,4 +94,4 @@ progress::-moz-progress-bar{background:#8be2c5}
 #faction-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #faction-options button{display:flex;align-items:center;gap:6px;font-size:11px;text-align:left;padding:.3rem .4rem}
 #faction-options img{width:23px;height:23px;object-fit:contain;flex:none}
-@media(max-width:700px){#captain-profile{max-width:34px}#captain-profile span,#captain-faction{display:none}.captain-editor{grid-template-columns:84px 1fr;gap:10px}#captain-preview{width:84px;height:84px}}
+@media(max-width:700px){#captain-profile{max-width:34px}#captain-profile span,#captain-faction{display:none}.captain-editor{grid-template-columns:108px 1fr;gap:10px}#captain-preview{width:108px;height:108px}}

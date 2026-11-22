@@ -1,8 +1,8 @@
-import { avatarDefaults, fields as avatarFields, factions, nameLimit, normalizeCaptain, paintAvatar } from './captain.js';
+import { avatarDefaults, fields as avatarFields, factions, nameLimit, normalizeCaptain, paintAvatar, paintFullCaptain } from './captain.js';
 import { parts } from './catalog.js';
 import { art } from './monster-art.js';
 import { buildShip, mountCounts, sample, starters, weaponLoadout } from './ship.js';
-import { bounds, createWorld, islands } from './world.js';
+import { createWorld, radarRange } from './world.js';
 import { languages, partName, translate } from './locale.js';
 
 const T=THREE;
@@ -48,13 +48,13 @@ function validSave(value) {
   const ownedPart=(slot,id)=>sample[slot].includes(id)&&(value.owned.includes(id)||id===starters[slot]);
   if(!weaponSlots.every(slot=>loadouts[slot].length===mountCounts[slot]&&loadouts[slot].every(id=>ownedPart(slot,id)))) return null;
   if(!slots.every(slot=>mountCounts[slot]||ownedPart(slot,value.equipment[slot]))) return null;
-  if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.hypot(value.x,value.z)>bounds+1) return null;
+  if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.abs(value.x)>1e9||Math.abs(value.z)>1e9) return null;
   const {equipment,credits,x,z,yaw}=value;
   return {version:1,look:validLook(value.look),captain:normalizeCaptain(value.captain),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
     hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...value.owned.filter(id=>credit.has(id))])]};
 }
 let state=validSave(getLocal(SAVE))||fresh();
-let renderer, ship, scene, camera, animateWater, focus=null, destination=null, preview=false, previewPart=null, selected='hull', selectedMount=0;
+let renderer, ship, scene, camera, world, ashore=null, character=null, focus=null, destination=null, preview=false, previewPart=null, selected='hull', selectedMount=0;
 let angle=0.86, elevation=0.45, zoom=47, elapsed=0, toastTimer, uiTimer=0, targetTimer=0;
 let pointer=null;
 const keys=new Set(), origin=new T.Vector3(), ray=new T.Raycaster(), flightPlane=new T.Plane(new T.Vector3(0,1,0),0);
@@ -122,14 +122,39 @@ function openCaptain(){
   const title=$('captain-title');
   title.dataset.t=current?'captainEdit':'captainSetup';title.textContent=t(title.dataset.t);
   $('captain-cancel').hidden=!current;
-  const input=$('captain-input');input.maxLength=nameLimit;input.value=current?.name||'';input.setCustomValidity('');
+  composingName=false;
+  const input=$('captain-input');input.value=current?.name||'';input.setCustomValidity('');
   drawCaptainControls();captainDialog.showModal();input.focus();
 }
-const monsterSpecs=[
-  ['shark',-4,-27,390,420,9], ['shark',40,23,390,420,9],
-  ['squid',-37,-61,980,820,14], ['squid',30,-52,980,820,14],
-  ['serpent',57,-36,2450,1700,21],
-];
+const monsterTextures=new Map();
+const loader=new T.TextureLoader();
+let composingName=false;
+function nearbyIsland(){
+  return world?.islands.filter(i=>Math.hypot(i.x-state.x,i.z-state.z)<=i.r+9)
+    .sort((a,b)=>Math.hypot(a.x-state.x,a.z-state.z)-a.r-(Math.hypot(b.x-state.x,b.z-state.z)-b.r))[0];
+}
+function leaveIsland(){
+  ashore=null;
+  if(!character)return;
+  scene.remove(character);character.material.map.dispose();character.material.dispose();character=null;
+}
+function dock(){
+  if(ashore){stop();leaveIsland();return;}
+  const island=nearbyIsland();
+  if(!island||!state.captain)return;
+  stop();
+  const dx=state.x-island.x,dz=state.z-island.z,d=Math.hypot(dx,dz)||1;
+  ashore={island,x:island.x+dx/d*island.r*.69,z:island.z+dz/d*island.r*.69};
+  for(const shot of projectiles)scene.remove(shot.mesh);
+  projectiles.length=0;focus=null;
+  const canvas=document.createElement('canvas');
+  paintFullCaptain(canvas,state.captain.avatar);
+  const texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;texture.magFilter=T.NearestFilter;
+  character=new T.Sprite(new T.SpriteMaterial({map:texture,alphaTest:.28,toneMapped:false}));
+  character.scale.set(3.2,4.96,1);character.center.set(.5,.04);
+  character.position.set(ashore.x,island.y+.32,ashore.z);scene.add(character);
+}
 const materials=new Map();
 const shotGeo=new T.SphereGeometry(1,7,5), rocketGeo=new T.ConeGeometry(1,4,7);
 const format=n=>Math.floor(n).toLocaleString(settings.lang);
@@ -245,6 +270,9 @@ function equip(slot,id){
   rebuildShip(); redrawHangar(); updateHud(); announce('paid');
 }
 function updateHud(){
+  const button=$('dock');
+  button.hidden=!ashore&&!nearbyIsland();
+  button.textContent=t(ashore?'board':'land');
   const max=parts[state.equipment.hull].hp;
   $('hpText').textContent=Math.ceil(state.hp)+' / '+max;
   $('hp').max=max; $('hp').value=state.hp; $('credits').textContent=format(state.credits);
@@ -279,13 +307,13 @@ function resetField(){
   for(const slot of weaponSlots)cooldown[slot].fill(0);
 }
 function applySave(value){
-  stop();previewPart=null;state=value;resetField();rebuildShip();
+  stop();leaveIsland();previewPart=null;state=value;resetField();rebuildShip();
   mapCenter.set(state.x,0,state.z);
   updateHud(); redrawHangar();updateCaptain();
   if(!state.captain)openCaptain();
 }
 function rescue(message='rescued'){
-  stop(); resetField();
+  stop();leaveIsland();resetField();
   state.x=0;state.z=10;state.yaw=0;state.hp=parts[state.equipment.hull].hp;
   mapCenter.set(0,0,10);
   updateHud(); announce(message);
@@ -307,15 +335,29 @@ function bindUI(){
   $('captain-language').replaceChildren(...Array.from($('lang').options,option=>option.cloneNode(true)));
   $('captain-language').onchange=e=>{$('lang').value=e.target.value;$('lang').dispatchEvent(new Event('change'));};
   $('captain-profile').onclick=openCaptain;
+  $('captain-export').onclick=()=>{
+    const canvas=document.createElement('canvas');paintFullCaptain(canvas,captainDraft.avatar);
+    const link=document.createElement('a');link.href=canvas.toDataURL('image/png');link.download='floating-kingdom-captain.png';link.click();
+  };
   $('captain-cancel').onclick=()=>captainDialog.close();
-  $('captain-input').oninput=e=>e.target.setCustomValidity('');
+  const captainInput=$('captain-input');
+  captainInput.addEventListener('compositionstart',()=>{composingName=true;});
+  captainInput.addEventListener('compositionend',()=>{composingName=false;captainInput.setCustomValidity('');});
+  captainInput.oninput=()=>captainInput.setCustomValidity('');
+  $('dock').onclick=dock;
   captainDialog.addEventListener('cancel',e=>{if(!state.captain)e.preventDefault();});
-  $('captain-form').onsubmit=e=>{
-    e.preventDefault();
-    const input=$('captain-input'), captain=normalizeCaptain({...captainDraft,name:input.value});
+  $('captain-form').onsubmit=e=>e.preventDefault();
+  $('captain-confirm').onclick=()=>{
+    if(composingName)return;
+    const input=$('captain-input');
+    if(Array.from(input.value.trim()).length>nameLimit){input.setCustomValidity(t('nameTooLong'));input.reportValidity();return;}
+    const captain=normalizeCaptain({...captainDraft,name:input.value});
     if(!captain){input.setCustomValidity(t('captainName'));input.reportValidity();return;}
     const saved=validSave(getLocal(SAVE));
     state.captain=captain;
+    if(character){
+      const texture=character.material.map;paintFullCaptain(texture.image,captain.avatar);texture.needsUpdate=true;
+    }
     if(!putLocal(SAVE,saved?{...saved,captain}:state))announce('saveError');
     updateCaptain();captainDialog.close();
   };
@@ -348,8 +390,8 @@ function bindUI(){
   $('rotate').setAttribute('aria-pressed','false');
 }
 function mapPoint(x,z) {
-  const scale=radar.height/(bounds*2);
-  return [radar.width/2+x*scale,radar.height/2+z*scale];
+  const scale=radar.height/(radarRange*2);
+  return [radar.width/2+(x-state.x)*scale,radar.height/2+(z-state.z)*scale];
 }
 function drawRadar(){
   const {width:w,height:h}=radar, cx=radarCtx;
@@ -357,8 +399,8 @@ function drawRadar(){
   for(const r of [17,35,52,65]){
     cx.beginPath();cx.arc(w/2,h/2,r,0,Math.PI*2);cx.stroke();
   }
-  for(const i of islands){
-    cx.fillStyle='#729777';cx.beginPath();cx.arc(...mapPoint(i.x,i.z),i.r*h/(bounds*2),0,Math.PI*2);cx.fill();
+  for(const i of world.islands){
+    cx.fillStyle='#729777';cx.beginPath();cx.arc(...mapPoint(i.x,i.z),i.r*h/(radarRange*2),0,Math.PI*2);cx.fill();
   }
   if(destination){
     const [x,z]=mapPoint(destination.x,destination.z);
@@ -373,16 +415,16 @@ function drawRadar(){
   cx.fillStyle='#baf9f2';cx.beginPath();cx.moveTo(0,-5);cx.lineTo(3.5,4);cx.lineTo(0,2);cx.lineTo(-3.5,4);cx.closePath();cx.fill();cx.restore();
 }
 function blocked(x,z){
-  return Math.hypot(x,z)>bounds||islands.some(i=>Math.hypot(x-i.x,z-i.z)<i.r*0.93+1.4);
+  return world.islands.some(i=>Math.hypot(x-i.x,z-i.z)<i.r*0.93+1.4);
 }
 function travel(x,z){
-  const scale=Math.min(1,(bounds-2)/(Math.hypot(x,z)||1));
-  destination={x:x*scale,z:z*scale};
+  destination={x,z};
   keys.clear();
 }
 function controls(){
   const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229)return;
     if(event.code==='Escape'&&hangar.open)hangar.close();
     if(captainDialog.open||preferences.open||hangar.open||/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)||!movement.includes(event.code))return;
     event.preventDefault();destination=null;keys.add(event.code);
@@ -390,9 +432,9 @@ function controls(){
   addEventListener('keyup',event=>keys.delete(event.code));
   addEventListener('blur',()=>keys.clear());
   radar.addEventListener('click',event=>{
-    if(hangar.open)return;
-    const rect=radar.getBoundingClientRect(), scale=radar.height/(bounds*2);
-    travel(((event.clientX-rect.left)*radar.width/rect.width-radar.width/2)/scale,((event.clientY-rect.top)*radar.height/rect.height-radar.height/2)/scale);
+    if(hangar.open||ashore)return;
+    const rect=radar.getBoundingClientRect(), scale=radar.height/(radarRange*2);
+    travel(state.x+((event.clientX-rect.left)*radar.width/rect.width-radar.width/2)/scale,state.z+((event.clientY-rect.top)*radar.height/rect.height-radar.height/2)/scale);
   });
   view.onpointerdown=event=>{
     if(!event.isPrimary||event.button!==0)return;
@@ -414,6 +456,11 @@ function controls(){
     if(moved||hangar.open)return;
     const rect=view.getBoundingClientRect(), x=(event.clientX-rect.left)/rect.width*2-1, y=1-(event.clientY-rect.top)/rect.height*2;
     ray.setFromCamera(new T.Vector2(x,y),camera);
+    if(ashore){
+      const plane=new T.Plane(new T.Vector3(0,1,0),-ashore.island.y);
+      if(ray.ray.intersectPlane(plane,origin))travel(origin.x,origin.z);
+      return;
+    }
     const hit=ray.intersectObjects(monsters.filter(m=>m.hp>0).map(m=>m.sprite))[0];
     if(hit){
       focus=hit.object.userData.monster;
@@ -432,9 +479,16 @@ function move(dt){
     const hz=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
     const hx=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
     dx=hx*Math.cos(angle)-hz*Math.sin(angle);dz=-hx*Math.sin(angle)-hz*Math.cos(angle);
-  }else if(destination){dx=destination.x-state.x;dz=destination.z-state.z;}
+  }else if(destination){dx=destination.x-(ashore?.x??state.x);dz=destination.z-(ashore?.z??state.z);}
   const d=Math.hypot(dx,dz);
   if(d<(destination?1.1:0.01)){if(destination)destination=null;syncShip(0,0);return;}
+  if(ashore){
+    const step=Math.min(4.8*dt,d),x=ashore.x+dx/d*step,z=ashore.z+dz/d*step;
+    const i=ashore.island;
+    if(Math.hypot(x-i.x,z-i.z)>i.r*.79){destination=null;return;}
+    ashore.x=x;ashore.z=z;character.position.set(x,i.y+.29+Math.abs(Math.sin(elapsed*13))*.12,z);
+    return;
+  }
   const max=1.2+parts[state.equipment.engine].thrust*0.06;
   const speed=(9+max)*parts[state.equipment.hull].spd;
   const step=Math.min(speed*dt,destination?d:Infinity), x=state.x+dx/d*step,z=state.z+dz/d*step;
@@ -446,22 +500,26 @@ function move(dt){
   if(!moving) destination=null;
   syncShip(moving,clamp(delta,-0.55,0.55));
 }
-function createEnemies(){
-  const loader=new T.TextureLoader();
-  const textures=new Map();
-  for(const [id,x,z,hp,reward,damage] of monsterSpecs){
-    if(!textures.has(id)){
-      const texture=loader.load('assets/'+id+'.png');texture.colorSpace=T.SRGBColorSpace;texture.magFilter=T.NearestFilter;texture.minFilter=T.NearestFilter;texture.generateMipmaps=false;
-      textures.set(id,texture);
-    }
-    const texture=textures.get(id).clone();
-    texture.repeat.set(1/4,1);
-    const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,alphaTest:0.24}));
-    const {w,h}=art[id], scale=id==='serpent'?2.75:id==='squid'?2.25:1.85;
-    sprite.position.y=h*scale*0.33; sprite.scale.set(w*scale,h*scale,1);
-    const group=new T.Group();group.position.set(x,0,z);group.add(sprite);scene.add(group);
-    const enemy={id,hp,max:hp,reward,damage,group,sprite,homeX:x,homeZ:z,texture,respawn:0,attack:1};
-    sprite.userData.monster=enemy;monsters.push(enemy);
+function spawnEnemy([id,x,z,hp,reward,damage],sector){
+  if(!monsterTextures.has(id)){
+    const texture=loader.load('assets/'+id+'.png');texture.colorSpace=T.SRGBColorSpace;texture.magFilter=T.NearestFilter;texture.minFilter=T.NearestFilter;texture.generateMipmaps=false;
+    monsterTextures.set(id,texture);
+  }
+  const texture=monsterTextures.get(id).clone();
+  texture.repeat.set(1/4,1);
+  const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,alphaTest:0.24}));
+  const {w,h}=art[id], scale=id==='serpent'?2.75:id==='squid'?2.25:1.85;
+  sprite.position.y=h*scale*0.33;sprite.scale.set(w*scale,h*scale,1);
+  const group=new T.Group();group.position.set(x,0,z);group.add(sprite);scene.add(group);
+  const enemy={id,hp,max:hp,reward,damage,group,sprite,homeX:x,homeZ:z,texture,respawn:0,attack:1,sector};
+  sprite.userData.monster=enemy;monsters.push(enemy);
+}
+function despawnSector(key){
+  for(let i=monsters.length-1;i>=0;i--){
+    const m=monsters[i];
+    if(m.sector!==key)continue;
+    if(focus===m)focus=null;
+    m.hp=0;scene.remove(m.group);m.sprite.material.dispose();m.texture.dispose();monsters.splice(i,1);
   }
 }
 function shot(from,target,slot,damage,color,enemyShot=false){
@@ -564,17 +622,19 @@ function renderFrame(now){
   const dt=Math.min(0.05,Math.max(0,(now-renderFrame.last)/1000||0));
   renderFrame.last=now;elapsed+=dt;
   if(!captainDialog.open&&!preferences.open&&!hangar.open){
-    move(dt);combat(dt);targetTimer=Math.max(0,targetTimer-dt);
+    move(dt);if(!ashore)combat(dt);targetTimer=Math.max(0,targetTimer-dt);
   }else syncShip(0,0);
   if(hangar.open&&preview)angle+=dt*0.62;
-  const target=new T.Vector3(state.x,hangar.open?0.7:0,state.z+(hangar.open?0:innerWidth<=700?-3:-8));
+  world.stream(state.x,state.z,spawnEnemy,despawnSector);
+  const walking=ashore&&!hangar.open;
+  const target=walking?new T.Vector3(ashore.x,ashore.island.y+1.8,ashore.z):new T.Vector3(state.x,hangar.open?0.7:0,state.z+(hangar.open?0:innerWidth<=700?-3:-8));
   mapCenter.lerp(target,Math.min(1,dt*5));
-  const dist=hangar.open?Math.min(zoom,innerWidth<=700?27:24):zoom;
+  const dist=hangar.open?Math.min(zoom,innerWidth<=700?27:24):walking?Math.min(zoom,18):zoom;
   const side=dist*Math.cos(elevation);
   camera.position.set(mapCenter.x+Math.sin(angle)*side,mapCenter.y+Math.sin(elevation)*dist,mapCenter.z+Math.cos(angle)*side);
   camera.lookAt(mapCenter);
   if(hangar.open&&innerWidth>700)camera.lookAt(mapCenter.clone().add(new T.Vector3(Math.cos(angle)*5.4,0,-Math.sin(angle)*5.4)));
-  animateWater(elapsed);
+  world.animate(elapsed,state.x,state.z);
   renderer.render(scene,camera);
   uiTimer-=dt;
   if(uiTimer<=0){uiTimer=0.12;drawRadar();updateHud();}
@@ -593,7 +653,7 @@ function init(){
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.13;
   scene=new T.Scene();camera=new T.PerspectiveCamera(48,1,0.15,3100);
-  animateWater=createWorld(scene);rebuildShip();createEnemies();
+  world=createWorld(scene);world.stream(state.x,state.z,spawnEnemy,despawnSector);rebuildShip();
   mapCenter.set(state.x,0,state.z);
   resize();addEventListener('resize',resize);controls();
   G.game={mood:()=>targetTimer>0?'fight':'sea'};

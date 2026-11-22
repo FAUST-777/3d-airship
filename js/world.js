@@ -7,8 +7,9 @@ const mesh = (group, geometry, material, x = 0, y = 0, z = 0) => {
   return object;
 };
 const point = (x, y, z) => new T.Vector3(x, y, z);
-export const bounds = 134;
-export const islands = [
+export const radarRange = 115;
+const sectorSize=96;
+const starterIslands = [
   { x: -22, y: 4, z: 7, r: 15, depth: 27, seed: 21 },
   { x: 29, y: 6, z: -20, r: 15, depth: 23, seed: 56 },
   { x: -31, y: 3, z: -37, r: 11, depth: 19, seed: 19 },
@@ -20,6 +21,28 @@ export const islands = [
 ];
 function random(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+const starterEnemies=[
+  ['shark',-4,-27,390,420,9],['shark',40,23,390,420,9],['squid',-37,-61,980,820,14],
+  ['squid',30,-52,980,820,14],['serpent',57,-36,2450,1700,21],
+];
+const sectorOf=position=>Math.floor((position+sectorSize/2)/sectorSize);
+export function sectorContent(x,z){
+  if(Math.abs(x)<=1&&Math.abs(z)<=1)return {
+    islands:starterIslands.filter(i=>sectorOf(i.x)===x&&sectorOf(i.z)===z),
+    enemies:starterEnemies.filter(([,a,b])=>sectorOf(a)===x&&sectorOf(b)===z),
+  };
+  const rand=random(Math.imul(x,73856093)^Math.imul(z,19349663)^0x7b5318e4);
+  const at=(coordinate)=>coordinate*sectorSize+(rand()-.5)*35;
+  const cx=at(x),cz=at(z);
+  const islands=rand()<.27?[]:[{x:cx,z:cz,y:3+rand()*5,r:9+rand()*10,depth:15+rand()*14,seed:Math.floor(rand()*0xffffffff)}];
+  const kinds=[['shark',390,420,9],['squid',980,820,14],['serpent',2450,1700,21]];
+  const count=rand()<.65?1:2;
+  const enemies=Array.from({length:count},(_,index)=>{
+    const [id,hp,reward,damage]=kinds[Math.floor(rand()*kinds.length)];
+    return [id,cx+(index?1:-1)*(22+rand()*6),cz+(rand()-.5)*20,hp,reward,damage];
+  });
+  return {islands,enemies};
 }
 function floatingIsland(spec, streams) {
   const g = new T.Group();
@@ -154,7 +177,41 @@ export function createWorld(scene) {
   const air=mesh(scene,new T.PlaneGeometry(2400,2400),airMaterial,0,-8,0);
   air.rotation.x=-Math.PI/2;
   air.renderOrder=2;
-  const streams=[];
-  for (const spec of islands) scene.add(floatingIsland(spec,streams));
-  return time => { for (const water of streams) water.uniforms.clock.value=time; };
+  const sectors=new Map(), activeIslands=[];
+  let centerX,centerZ;
+  function unload(entry){
+    const disposable=new Set();
+    for(const model of entry.models){
+      scene.remove(model);
+      model.traverse(object=>{if(object.isMesh){disposable.add(object.geometry);disposable.add(object.material);}});
+    }
+    for(const value of disposable)value.dispose();
+  }
+  return {
+    islands:activeIslands,
+    stream(x,z,spawn,despawn){
+      const sx=sectorOf(x),sz=sectorOf(z);
+      if(sx===centerX&&sz===centerZ)return;
+      centerX=sx;centerZ=sz;
+      for(const [key,entry] of sectors){
+        if(Math.abs(entry.x-sx)<=1&&Math.abs(entry.z-sz)<=1)continue;
+        despawn(key);unload(entry);sectors.delete(key);
+      }
+      for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+        const qx=sx+dx,qz=sz+dz,key=qx+','+qz;
+        if(sectors.has(key))continue;
+        const {islands,enemies}=sectorContent(qx,qz), streams=[];
+        const models=islands.map(spec=>floatingIsland(spec,streams));
+        for(const model of models)scene.add(model);
+        sectors.set(key,{x:qx,z:qz,islands,models,streams});
+        for(const enemy of enemies)spawn(enemy,key);
+      }
+      activeIslands.length=0;
+      for(const entry of sectors.values())activeIslands.push(...entry.islands);
+    },
+    animate(time,x,z){
+      planet.position.x=air.position.x=x;planet.position.z=air.position.z=z;
+      for(const entry of sectors.values())for(const water of entry.streams)water.uniforms.clock.value=time;
+    },
+  };
 }

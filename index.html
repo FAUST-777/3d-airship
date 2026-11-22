@@ -30,6 +30,7 @@
       </div>
       <div class="controls">
         <span class="keys" data-t="controls">點擊飛航 · WASD 移動 · 拖曳旋轉</span>
+        <button id="dock" data-t="land" hidden>登島</button>
         <button id="stop" data-t="stop">停船</button>
       </div>
     </footer>
@@ -57,12 +58,12 @@
     <header><h1 id="captain-title" data-t="captainSetup">建立船長</h1><select id="captain-language" data-aria="language"></select></header>
     <form id="captain-form">
       <div class="captain-editor">
-        <canvas id="captain-preview" width="40" height="40" data-aria="portrait"></canvas>
+        <canvas id="captain-preview" width="80" height="80" data-aria="portrait"></canvas>
         <div id="captain-fields"></div>
       </div>
-      <label class="captain-name-label"><span data-t="captainName">船長名稱</span><input id="captain-input" maxlength="20" required autocomplete="off"></label>
+      <label class="captain-name-label"><span data-t="captainName">船長名稱</span><input id="captain-input" required autocomplete="off"></label>
       <fieldset><legend data-t="fleetFaction">船隊陣營</legend><div id="faction-options"></div></fieldset>
-      <footer><button id="captain-cancel" type="button" data-t="close">關閉</button><button type="submit" data-t="confirmCaptain">確認船長</button></footer>
+      <footer><button id="captain-cancel" type="button" data-t="close">關閉</button><button id="captain-export" type="button" data-t="exportCaptain">匯出全身圖</button><button id="captain-confirm" type="button" data-t="confirmCaptain">確認船長</button></footer>
     </form>
   </dialog>
   <script src="vendor/three.min.js"></script>

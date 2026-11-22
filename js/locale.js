@@ -4,6 +4,9 @@ import { sample } from './ship.js';
 export const languages=['zh-Hant','zh-CN','en','ja','ko'];
 const dictionary={
   title:['漂浮國度','漂浮国度','Floating Kingdom','浮遊王国','부유 왕국'],
+  land:['登島','登岛','Land','上陸','상륙'],
+  board:['回船','回船','Board ship','船に戻る','함선 복귀'],
+  nameTooLong:['船長名稱最多 20 字','船长名称最多 20 字','Use up to 20 characters','船長名は20文字まで','선장 이름은 20자까지'],
   sector:['浮島試航區','浮岛试航区','Sky Islands','浮島試験空域','부유섬 시험 공역'],
   hangar:['機庫','机库','Hangar','格納庫','격납고'],
   settings:['設定','设置','Settings','設定','설정'],
@@ -13,6 +16,7 @@ const dictionary={
   stop:['停船','停船','Stop','停止','정지'],
   hangarHint:['換裝後可直接在畫面檢視。試航價以本機版為準。','换装后可直接在画面查看。试航价以本机版为准。','Inspect your ship as you equip parts. Prices are for this test build.','装備を替えて船を確認できます。価格は試験版用です。','장비를 바꿔 함선을 확인하세요. 가격은 시험판 기준입니다.'],
   close:['關閉','关闭','Close','閉じる','닫기'],
+  exportCaptain:['匯出全身圖','导出全身图','Export full body','全身画像を保存','전신 이미지 저장'],
   captainSetup:["建立船長","创建船长","Create captain","船長を作成","선장 만들기"],
   captainEdit:["編輯船長","编辑船长","Edit captain","船長を編集","선장 편집"],
   captainName:["船長名稱","船长名称","Captain name","船長の名前","선장 이름"],
