@@ -13,6 +13,7 @@ const dictionary={
   stop:['停船','停船','Stop','停止','정지'],
   hangarHint:['換裝後可直接在畫面檢視。試航價以本機版為準。','换装后可直接在画面查看。试航价以本机版为准。','Inspect your ship as you equip parts. Prices are for this test build.','装備を替えて船を確認できます。価格は試験版用です。','장비를 바꿔 함선을 확인하세요. 가격은 시험판 기준입니다.'],
   close:['關閉','关闭','Close','閉じる','닫기'],
+  mount:['炮位 {n}','炮位 {n}','Mount {n}','砲座 {n}','포좌 {n}'],
   inspect:['預覽','预览','Preview','試着','미리 보기'],
   rotate:['旋轉預覽','旋转预览','Orbit preview','回転プレビュー','회전 미리 보기'],
   language:['語言','语言','Language','言語','언어'],

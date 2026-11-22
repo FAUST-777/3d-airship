@@ -64,32 +64,54 @@ function bolts(g,width,y,zs) {
   for(const sign of [-1,1]) for(const z of zs) tube(g,sign*width,y,z,0.075,0.075,0.052,bolt,'y',6);
 }
 function hull(g,i) {
-  const width=[4.9,3.35,4.1][i], length=[8.4,9.5,8.2][i];
-  solid(g,0,-0.34,-0.3,width,1.68,length,[0.69,0.25,0.73][i],dark);
-  solid(g,0,-0.86,0.1,width*0.77,0.8,length*0.81,0.72,black);
-  solid(g,0,0.48,0,width*0.91,0.36,length*0.92,[0.72,0.35,0.84][i],metal);
-  for(const sign of [-1,1]){
-    const x=width*sign*[0.435,0.43,0.46][i];
-    for(let j=0;j<4;j++){
-      const z=2.72-j*1.44, inset=i===1?j*0.28:0;
-      solid(g,x-sign*inset,-0.06,z,0.66,0.76,1.24,i===1?0.66:0.87,j%2?metal:steel);
-      box(g,x-sign*inset,-0.41,z+0.05,0.23,0.15,1.04,black);
-      box(g,x-sign*inset,0.37,z+0.27,0.29,0.072,0.23,j%2?red:cyan,true);
+  const width=[4.85,3.82,4.34][i], length=[13.4,14.65,13][i], radius=width/2;
+  const profile=[[-.5,.17],[-.47,.49],[-.40,.82],[-.30,.97],[-.12,1],[.15,1],[.28,.94],[.38,.78],[.46,.55],[.50,.37]];
+  const shell=geometry('submarine'+i,()=>{
+    const vertices=[], triangles=[], facets=24;
+    for(const [axial,section] of profile) for(let n=0;n<facets;n++){
+      const angle=2*Math.PI*n/facets;
+      vertices.push(Math.sin(angle)*radius*section,Math.cos(angle)*1.62*section-0.32,axial*length);
     }
-    for (const z of [-1.9,0.6,2.85]) box(g,x*0.79,0.68,z,0.45,0.08,0.58,black);
-  }
-  if(i===0) for(const z of [-1.0,0.86,2.73]) solid(g,0,0.56,z,width*0.99,0.24,0.42,1,steel);
-  if(i===1) {
-    for(const sign of [-1,1]){
-      const fin=solid(g,sign*1.85,-0.25,1.74,1.62,0.21,3.65,0.05,metal);
-      fin.rotation.y=sign*0.27;
+    for(let row=0;row<profile.length-1;row++) for(let n=0;n<facets;n++){
+      const a=row*facets+n,b=row*facets+(n+1)%facets;
+      triangles.push(a,a+facets,b,b,a+facets,b+facets);
     }
+    const shape=new T.BufferGeometry();
+    shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    shape.setIndex(triangles);shape.computeVertexNormals();
+    return shape;
+  });
+  draw(g,shell,['#657580','#4c646e','#626b68'][i],0,0,0);
+  tube(g,0,-0.32,-length*0.5,0.27,0.40,0.14,dark);
+  tube(g,0,-0.32,length*0.5,0.68,0.52,0.16,dark);
+  for(const [z,section] of [[-.38,.865],[-.27,.988],[.11,1],[.27,.945],[.41,.69]]){
+    const seam=torus(g,0,-0.32,z*length,1,i===2?0.027:0.014,i===2?'#a3a29a':'#3f525c');
+    seam.scale.set(radius*section,1.62*section,1);
   }
-  if(i===2) for(const z of [-3.12,-1.5,0.12,1.74,3.27]){
-    const ring=torus(g,0,-0.26,z,1.12,0.13,steel);
-    ring.scale.set(1.64,0.76,1);
+  const deck=solid(g,0,1.03,-0.68,width*0.50,0.34,length*0.80,0.69,'#455660');
+  deck.name='dorsal deck';
+  for(const side of [-1,1]){
+    const edge=side*radius;
+    for(let n=0;n<6;n++){
+      const z=-3.78+n*1.39;
+      const plate=solid(g,edge*0.91,0.08,z,.42,.60,1.19,0.82,metal);
+      plate.rotation.z=side*-0.31;
+      box(g,edge*0.937,0.36,z-.39,0.048,0.10,0.18,n%2?cyan:red,true);
+      box(g,edge*0.91,-0.34,z+.14,0.12,0.07,0.48,'#253a43');
+    }
+    for(const z of [-3.8,-2.3,-0.8,0.7,2.2]){
+      box(g,edge*0.47,1.19,z,0.11,0.045,0.42,bolt);
+    }
+    const fin=solid(g,side*(radius+0.47),-0.52,length*0.325,1.86,0.22,2.86,0.21,'#566e77');
+    fin.rotation.y=side*0.48;
+    box(g,side*(radius+0.82),-0.44,length*0.36,.25,.13,.42,side<0?red:cyan,true);
+    const forePlane=solid(g,side*(radius*0.8),-0.65,-length*0.31,1.92,0.18,1.30,0.47,'#526670');
+    forePlane.rotation.y=side*-0.29;
   }
-  bolts(g,width*0.32,0.69,[-1.5,-0.3,0.9,2.1,3.2]);
+  const tail=solid(g,0,0.68,length*0.423,0.29,2.17,1.38,0.45,dark);
+  tail.rotation.x=-0.24;
+  box(g,0,1.78,length*0.459,0.16,0.068,.50,red,true);
+  bolts(g,radius*0.36,1.22,[-3.3,-1.7,-0.1,1.5,3.0]);
   return {width,length};
 }
 function bow(g,i) {
@@ -207,23 +229,52 @@ function missile(g,i) {
   bolts(g,width*0.39,0.68,[-0.25,0.32]);
   g.userData.muzzle=new T.Vector3(0,i===2?1.58:1.35,0);
 }
+export const mainLoadout = equipment => Array.isArray(equipment.main) ? equipment.main : Array(3).fill(equipment.main);
 export function buildShip(equipment) {
-  const model=new T.Group(), mounts={};
-  const variant=slot=>Math.max(0,sample[slot].indexOf(equipment[slot]));
+  const model=new T.Group(), mounts={main:[],gun:[],missile:[]};
+  const variant=(slot,id=equipment[slot])=>Math.max(0,sample[slot].indexOf(id));
   const {width,length}=hull(model,variant('hull'));
-  const mount=(slot,x,y,z,build)=>{
-    const g=new T.Group(); g.position.set(x,y,z); model.add(g);
-    mounts[slot]=g;
-    build(g,variant(slot));
+  const group=(x,y,z)=>{
+    const g=new T.Group();g.position.set(x,y,z);model.add(g);
     return g;
   };
-  mount('bow',0,-0.1,-length/2+0.22,bow);
-  mount('bridge',0,0.59,-1.18,bridge);
-  mount('cargo',0,0.53,1.47,cargo);
-  const engines=mount('engine',0,-0.29,length/2-0.35,(g,i)=>{g.userData.jets=engine(g,i);});
-  mount('main',0,0.51,-3.15,(g,i)=>weapon(g,'main',i));
-  mount('gun',-width*0.39,0.52,-0.05,(g,i)=>weapon(g,'gun',i));
-  mount('missile',width*0.37,0.55,1.9,missile);
-  const hullPart=parts[equipment.hull];
-  return { model,mounts,jets:engines.userData.jets,hp:hullPart.hp };
+  const fit=(slot,x,y,z,build)=>{
+    const g=group(x,y,z);mounts[slot]=g;build(g,variant(slot));return g;
+  };
+  fit('bow',0,-0.27,-length/2+0.02,bow);
+  const bridgeMount=fit('bridge',0,1.21,0.64,bridge);
+  bridgeMount.scale.set(1.16,1.3,1.25);
+  tube(bridgeMount,0,1.55,0.29,0.033,0.051,1.22,steel,'y');
+  box(bridgeMount,0,2.19,0.29,0.087,0.088,0.087,red,true);
+  tube(bridgeMount,-0.43,1.12,0.38,0.065,0.09,0.52,bolt,'y');
+  const cargoMount=fit('cargo',0,-3.82,0.45,cargo);
+  cargoMount.scale.set(1.45,1.3,2.58);
+  for(const side of [-1,1])for(const z of [-0.76,1.62]){
+    const clasp=box(model,side*0.92,-2.50,z,0.25,1.74,0.29,steel);
+    clasp.rotation.z=side*-0.2;
+  }
+  const engines=fit('engine',0,-0.29,length/2-0.06,(g,i)=>{g.userData.jets=engine(g,i);});
+  engines.scale.setScalar(1.19);
+  const ids=mainLoadout(equipment);
+  for(const [index,[x,y,z]] of [[0,0.83,-5.23],[0,1.16,-3.67],[0,1.45,-2.0]].entries()){
+    if(index>0)tube(model,x,y-0.14,z,0.43,0.53,index===2?0.53:0.25,dark,'y');
+    const g=group(x,y,z);g.scale.setScalar(0.77);
+    weapon(g,'main',variant('main',ids[index]));
+    mounts.main.push(g);
+  }
+  for(const side of [-1,1])for(let index=0;index<6;index++){
+    const z=-3.78+index*1.39;
+    const rim=width*(index===0?0.46:index===5?0.465:0.493);
+    tube(model,side*rim,0.19,z,0.24,0.27,0.35,dark,'x');
+    const g=group(side*(rim+0.20),0.11,z);g.scale.setScalar(0.70);
+    g.rotation.y=-side*Math.PI/2;
+    g.userData.side=side;
+    weapon(g,'gun',variant('gun'));
+    mounts.gun.push(g);
+  }
+  for(const [x,z] of [[-0.68,2.42],[0.68,2.42],[0,3.78]]){
+    const g=group(x,1.14,z);g.scale.setScalar(0.85);
+    missile(g,variant('missile'));mounts.missile.push(g);
+  }
+  return {model,mounts,jets:engines.userData.jets,hp:parts[equipment.hull].hp};
 }

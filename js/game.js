@@ -1,6 +1,6 @@
 import { parts } from './catalog.js';
 import { art } from './monster-art.js';
-import { buildShip, sample, starters } from './ship.js';
+import { buildShip, mainLoadout, sample, starters } from './ship.js';
 import { bounds, createWorld, islands } from './world.js';
 import { languages, partName, translate } from './locale.js';
 
@@ -27,22 +27,27 @@ const links={
   zombie:'https://zombie-king.vercel.app',
   knights:'https://github.com/FAUST-777/meowoof-knights',
 };
-const fresh=()=>({version:1,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters},owned:Object.values(starters),x:0,z:10,yaw:0});
+const fresh=()=>({version:1,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,main:mainLoadout(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
 function validSave(value) {
   if(value?.version!==1||!Number.isSafeInteger(value.credits)||value.credits<0||!Array.isArray(value.owned)) return null;
-  if(!slots.every(slot=>sample[slot].includes(value.equipment?.[slot])&&value.owned.includes(value.equipment[slot]))) return null;
+  if(!value.equipment) return null;
+  const main=mainLoadout(value.equipment);
+  const ownedPart=(slot,id)=>sample[slot].includes(id)&&value.owned.includes(id);
+  if(main.length!==3||!main.every(id=>ownedPart('main',id))) return null;
+  if(!slots.every(slot=>slot==='main'||ownedPart(slot,value.equipment[slot]))) return null;
   if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.hypot(value.x,value.z)>bounds+1) return null;
   const {equipment,credits,x,z,yaw}=value;
-  return {version:1,equipment:{...equipment},credits,x,z,yaw:yaw%(2*Math.PI),
+  return {version:1,equipment:{...equipment,main:[...main]},credits,x,z,yaw:yaw%(2*Math.PI),
     hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...value.owned.filter(id=>credit.has(id))])]};
 }
 let state=validSave(getLocal(SAVE))||fresh();
-let renderer, ship, scene, camera, animateWater, focus=null, destination=null, preview=false, previewPart=null, selected='hull';
-let angle=0.59, elevation=0.38, zoom=47, elapsed=0, toastTimer, uiTimer=0, targetTimer=0;
+let renderer, ship, scene, camera, animateWater, focus=null, destination=null, preview=false, previewPart=null, selected='hull', selectedMain=0;
+let angle=0.86, elevation=0.45, zoom=47, elapsed=0, toastTimer, uiTimer=0, targetTimer=0;
 let pointer=null;
 const keys=new Set(), origin=new T.Vector3(), ray=new T.Raycaster(), flightPlane=new T.Plane(new T.Vector3(0,1,0),0);
 const projectiles=[], monsters=[];
-const cooldown={main:0,gun:0,missile:0};
+const cooldown={ main:[0,0,0], gun:0, missile:0 };
+const nextMount={ gun:0, missile:0 };
 const mapCenter=new T.Vector3();
 const radar=$('radar'), radarCtx=radar.getContext('2d'), view=$('view');
 const hangar=$('hangar-dialog'), preferences=$('settings-dialog');
@@ -79,15 +84,25 @@ function redrawHangar(){
     button.onclick=()=>{selected=slot;previewPart=null;rebuildShip();redrawHangar();};
     return button;
   }));
+  const mainMounts=$('main-mounts');
+  mainMounts.hidden=selected!=='main';
+  if(!mainMounts.hidden) mainMounts.replaceChildren(...[0,1,2].map(index=>{
+    const button=document.createElement('button');
+    button.textContent=t('mount',{n:index+1});button.dataset.mount=index;
+    button.setAttribute('aria-pressed',String(index===selectedMain));
+    button.onclick=()=>{selectedMain=index;previewPart=null;rebuildShip();redrawHangar();};
+    return button;
+  }));
+  const equippedId=selected==='main'?state.equipment.main[selectedMain]:state.equipment[selected];
   $('parts').replaceChildren(...sample[selected].map(id=>{
-    const part=parts[id], price=credit.get(id), equipped=state.equipment[selected]===id, owned=state.owned.includes(id);
+    const part=parts[id], price=credit.get(id), equipped=equippedId===id, owned=state.owned.includes(id);
     const row=document.createElement('article'), img=document.createElement('img'), texts=document.createElement('div');
     const name=document.createElement('strong'), detail=document.createElement('small'), button=document.createElement('button');
     const actions=document.createElement('div'), inspect=document.createElement('button');
     actions.className='part-actions';
     inspect.textContent=t('inspect');inspect.setAttribute('aria-pressed',String(previewPart?.id===id));
     inspect.onclick=()=>{
-      previewPart=previewPart?.id===id?null:{slot:selected,id};
+      previewPart=previewPart?.id===id?null:{slot:selected,id,mount:selectedMain};
       rebuildShip();redrawHangar();
     };
     row.className='part'; img.src='assets/ship/'+(part.craft&&part.as||id)+'.webp'; img.alt='';
@@ -100,14 +115,16 @@ function redrawHangar(){
   $('hangar-credits').textContent=format(state.credits);
 }
 function equip(slot,id){
-  if(!sample[slot]?.includes(id)||state.equipment[slot]===id) return;
+  if(!sample[slot]?.includes(id)||(slot==='main'?state.equipment.main[selectedMain]:state.equipment[slot])===id) return;
   if(!state.owned.includes(id)){
     const price=credit.get(id);
     if(state.credits<price) return;
     state.credits-=price; state.owned.push(id);
   }
   const ratio=state.hp/parts[state.equipment.hull].hp;
-  state.equipment[slot]=id;previewPart=null;
+  if(slot==='main') state.equipment.main[selectedMain]=id;
+  else state.equipment[slot]=id;
+  previewPart=null;
   if(slot==='hull') state.hp=clamp(Math.round(ratio*parts[id].hp),1,parts[id].hp);
   rebuildShip(); redrawHangar(); updateHud(); announce('paid');
 }
@@ -125,7 +142,9 @@ function updateHud(){
 function rebuildShip(){
   if(!scene) return;
   if(ship) scene.remove(ship.model);
-  const equipment=previewPart?{...state.equipment,[previewPart.slot]:previewPart.id}:state.equipment;
+  const equipment={...state.equipment,main:[...state.equipment.main]};
+  if(previewPart?.slot==='main') equipment.main[previewPart.mount]=previewPart.id;
+  else if(previewPart) equipment[previewPart.slot]=previewPart.id;
   ship=buildShip(equipment);
   scene.add(ship.model);
   syncShip(0,0);
@@ -141,7 +160,8 @@ function resetField(){
   for(const shot of projectiles) scene?.remove(shot.mesh);
   projectiles.length=0;
   for(const m of monsters){m.hp=m.max;m.group.visible=true;m.group.position.set(m.homeX,0,m.homeZ);m.attack=1;}
-  for(const name of Object.keys(cooldown)) cooldown[name]=0;
+  cooldown.main.fill(0);cooldown.gun=0;cooldown.missile=0;
+  nextMount.gun=0;nextMount.missile=0;
 }
 function applySave(value){
   stop();previewPart=null;state=value;resetField();rebuildShip();
@@ -168,7 +188,7 @@ function loadValue(value){
   applySave(next); announce('loaded');
 }
 function bindUI(){
-  $('hangar').onclick=()=>{if(hangar.open){hangar.close();return;}stop();redrawHangar();hangar.show();$('rotate').focus();};
+  $('hangar').onclick=()=>{if(hangar.open){hangar.close();return;}stop();angle=state.yaw+2.31;elevation=Math.PI/4;redrawHangar();hangar.show();$('rotate').focus();};
   $('settings').onclick=()=>{if(hangar.open)hangar.close();stop();preferences.showModal();};
   $('stop').onclick=stop;
   document.querySelectorAll('.drawer .close').forEach(el=>el.onclick=()=>el.closest('dialog').close());
@@ -375,17 +395,36 @@ function combat(dt){
   }
   if(!focus||focus.hp<=0||Math.hypot(focus.group.position.x-state.x,focus.group.position.z-state.z)>65)focus=nearestDist<65?nearest:null;
   if(focus)targetTimer=1;
-  for(const slot of ['main','gun','missile']){
-    cooldown[slot]-=dt;
-    if(!focus)continue;
-    const p=focus.group.position,{range,cd,dmg,fxc}=parts[state.equipment[slot]];
-    const d=Math.hypot(p.x-state.x,p.z-state.z), mount=ship.mounts[slot];
-    if(slot!=='missile')mount.rotation.y=Math.atan2(state.x-p.x,state.z-p.z)-state.yaw;
-    if(mount.userData.rotor&&d<=range*0.09)mount.userData.rotor.rotation.z+=dt*12;
-    if(d>range*0.09||cooldown[slot]>0)continue;
-    cooldown[slot]=cd;
-    const from=mount.localToWorld(mount.userData.muzzle.clone());
-    shot(from,focus,slot,dmg*(slot==='gun'?4:3),fxc||'#7df4ff');
+  for(let i=0;i<cooldown.main.length;i++) cooldown.main[i]-=dt;
+  cooldown.gun-=dt;cooldown.missile-=dt;
+  if(focus){
+    const p=focus.group.position, d=Math.hypot(p.x-state.x,p.z-state.z);
+    const worldAim=Math.atan2(state.x-p.x,state.z-p.z)-state.yaw;
+    const aim=Math.atan2(Math.sin(worldAim),Math.cos(worldAim));
+    for(const [i,mount] of ship.mounts.main.entries()){
+      mount.rotation.y=clamp(aim,-1.22,1.22);
+      const part=parts[state.equipment.main[i]];
+      if(d<=part.range*0.09&&cooldown.main[i]<=0){
+        cooldown.main[i]=part.cd;
+        shot(mount.localToWorld(mount.userData.muzzle.clone()),focus,'main',part.dmg,part.fxc||'#7df4ff');
+      }
+    }
+    const side=aim>0?-1:1;
+    const sideGuns=ship.mounts.gun.filter(mount=>mount.userData.side===side);
+    const gun=parts[state.equipment.gun];
+    for(const mount of ship.mounts.gun){
+      const outward=-mount.userData.side*Math.PI/2;
+      const offset=Math.atan2(Math.sin(aim-outward),Math.cos(aim-outward));
+      mount.rotation.y=outward+clamp(offset,-0.74,0.74);
+      if(mount.userData.side===side&&mount.userData.rotor&&d<=gun.range*0.09)mount.userData.rotor.rotation.z+=dt*12;
+    }
+    for(const [slot,list] of [['gun',sideGuns],['missile',ship.mounts.missile]]){
+      const part=parts[state.equipment[slot]];
+      if(d>part.range*0.09||cooldown[slot]>0) continue;
+      cooldown[slot]=part.cd;
+      const mount=list[nextMount[slot]++%list.length];
+      shot(mount.localToWorld(mount.userData.muzzle.clone()),focus,slot,part.dmg*(slot==='gun'?4:3),part.fxc||'#7df4ff');
+    }
   }
   updateShots(dt);
 }
@@ -403,7 +442,7 @@ function renderFrame(now){
   if(hangar.open&&preview)angle+=dt*0.62;
   const target=new T.Vector3(state.x,hangar.open?0.7:0,state.z+(hangar.open?0:innerWidth<=700?-3:-8));
   mapCenter.lerp(target,Math.min(1,dt*5));
-  const dist=hangar.open?Math.min(zoom,23):zoom;
+  const dist=hangar.open?Math.min(zoom,innerWidth<=700?27:24):zoom;
   const side=dist*Math.cos(elevation);
   camera.position.set(mapCenter.x+Math.sin(angle)*side,mapCenter.y+Math.sin(elevation)*dist,mapCenter.z+Math.cos(angle)*side);
   camera.lookAt(mapCenter);
