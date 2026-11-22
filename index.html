@@ -13,6 +13,7 @@
     <header class="top">
       <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><strong data-t="title">漂浮國度</strong><small data-t="sector">浮島試航區</small></div></div>
       <nav aria-label="Game">
+        <button id="captain-profile" hidden><canvas id="captain-icon" width="40" height="40" aria-hidden="true"></canvas><span id="captain-name"></span><img id="captain-faction" alt="" hidden></button>
         <button id="hangar" data-t="hangar">機庫</button>
         <button id="settings" data-t="settings">設定</button>
       </nav>
@@ -51,6 +52,18 @@
     <section><div class="actions"><button id="rescue" data-t="rescue">卡點救援</button><button id="reset" class="danger" data-t="reset">清除進度</button></div></section>
     <section><a href="https://www.paypal.com/paypalme/doge9687" target="_blank" rel="noopener noreferrer" data-t="support">支持作者</a><h2 data-t="games">作者全部遊戲</h2><ul id="games"></ul></section>
     <section class="credit-source"><a href="https://svs.gsfc.nasa.gov/30614/" target="_blank" rel="noopener noreferrer">Earth imagery · NASA Goddard Space Flight Center</a></section>
+  </dialog>
+  <dialog id="captain-dialog" class="drawer captain-drawer" aria-labelledby="captain-title">
+    <header><h1 id="captain-title" data-t="captainSetup">建立船長</h1><select id="captain-language" data-aria="language"></select></header>
+    <form id="captain-form">
+      <div class="captain-editor">
+        <canvas id="captain-preview" width="40" height="40" data-aria="portrait"></canvas>
+        <div id="captain-fields"></div>
+      </div>
+      <label class="captain-name-label"><span data-t="captainName">船長名稱</span><input id="captain-input" maxlength="20" required autocomplete="off"></label>
+      <fieldset><legend data-t="fleetFaction">船隊陣營</legend><div id="faction-options"></div></fieldset>
+      <footer><button id="captain-cancel" type="button" data-t="close">關閉</button><button type="submit" data-t="confirmCaptain">確認船長</button></footer>
+    </form>
   </dialog>
   <script src="vendor/three.min.js"></script>
   <script src="js/bgm.js"></script>

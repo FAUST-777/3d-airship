@@ -9,7 +9,7 @@ export const sample = {
 export const starters = Object.fromEntries(Object.entries(sample).map(([slot,ids])=>[slot,ids[0]]));
 const metal = '#5d6567', steel = '#8a9291', dark = '#2a3038', black = '#181f29', warm = '#75504a', bolt = '#a6a8a0';
 const cyan = '#51ddef', red = '#ed5269', magenta = '#ec67aa';
-const geometries = new Map(), materials = new Map(), decals = new Map();
+const geometries = new Map(), materials = new Map();
 function geometry(key, create) {
   if (!geometries.has(key)) geometries.set(key,create());
   return geometries.get(key);
@@ -96,7 +96,7 @@ function hull(g,i) {
       const z=-3.78+n*1.39;
       const plate=solid(g,edge*0.91,0.08,z,.42,.60,1.19,0.82,metal);
       plate.rotation.z=side*-0.31;
-      box(g,edge*0.937,0.36,z-.39,0.048,0.10,0.18,n%2?cyan:red,true).userData.paintRole='trim';
+      box(g,edge*0.937,0.36,z-.39,0.048,0.10,0.18,n%2?cyan:red,true);
       box(g,edge*0.91,-0.34,z+.14,0.12,0.07,0.48,'#253a43');
     }
     for(const z of [-3.8,-2.3,-0.8,0.7,2.2]){
@@ -329,9 +329,6 @@ export function buildShip(equipment,look={}) {
     const g=group(0,y,z);g.scale.set(0.78,0.76,0.57);
     missile(g,variant('missile',missiles[index]));mounts.missile.push(g);
   }
-  if(look.stripe)for(const side of (look.stripe===2?[-1,1]:[0])){
-    box(model,side*.24,1.236,-.10,.085,.028,8.3,look.trim||'#e0b27b',true).userData.paintRole='trim';
-  }
   const paintMaterials=new Map();
   const slotByMount=new Map(Object.entries(mounts).flatMap(([slot,value])=>(Array.isArray(value)?value:[value]).map(g=>[g,slot])));
   for(const root of model.children){
@@ -359,16 +356,6 @@ export function buildShip(equipment,look={}) {
       }
       node.material=paintMaterials.get(key);
     });
-  }
-  if(look.decal){
-    if(!decals.has(look.decal)){
-      const texture=new T.TextureLoader().load('assets/logo/'+look.decal+'.png');
-      texture.colorSpace=T.SRGBColorSpace;
-      decals.set(look.decal,new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
-    }
-    const emblem=new T.Mesh(geometry('faction badge',()=>new T.PlaneGeometry(.76,.76)),decals.get(look.decal));
-    emblem.position.set(0,1.245,-.61);emblem.rotation.x=-Math.PI/2;
-    model.add(emblem);
   }
   return {model,mounts,jets:engines.userData.jets,hp:parts[equipment.hull].hp,disposePaint:()=>{for(const m of paintMaterials.values())m.dispose();}};
 }

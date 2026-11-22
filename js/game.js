@@ -1,3 +1,4 @@
+import { avatarDefaults, fields as avatarFields, factions, nameLimit, normalizeCaptain, paintAvatar } from './captain.js';
 import { parts } from './catalog.js';
 import { art } from './monster-art.js';
 import { buildShip, mountCounts, sample, starters, weaponLoadout } from './ship.js';
@@ -29,21 +30,17 @@ const links={
 };
 const bodyColors=['#3f5f5c','#2f4a4f','#4a5560','#28304a','#3a2346','#5a3a3a','#2b2b2b','#6b6f5a','#c8ccd8','#4a2a22','#b8932a','#6f9ea8','#7a7f8c','#c86a9e','#2a5a8a','#8a2a2a'];
 const neonColors=['#ff4d5a','#2fe6ff','#ff4fd8','#ff9a3c','#ffd23f','#7cff4f','#b57bff','#ffffff'];
-const paintFields={hull:'paintBody',bridge:'bridge',bow:'bow',engine:'engine',cargo:'cargo',wpn:'paintWeapons',main:'main',gun:'gun',missile:'missile',trim:'trim',glow:'glow',flame:'flame',lights:'lights',glass:'glass'};
+const paintFields={hull:'paintBody',bridge:'bridge',bow:'bow',engine:'engine',cargo:'cargo',wpn:'paintWeapons',main:'main',gun:'gun',missile:'missile',glow:'glow',flame:'flame',lights:'lights',glass:'glass'};
 const finishes={ '':'original',metal:'metal',matte:'matte' };
-const stripes={0:'none',1:'single',2:'double'};
-const badges={ '':'none',bio:'badgeBio',boss:'badgeBoss',cat:'badgeCat',eco:'badgeEco',heavy:'badgeHeavy',rift:'badgeRift',tsmc:'badgeTsmc' };
 function validLook(value){
   const look={};
   for(const key of Object.keys(paintFields))if(typeof value?.[key]==='string'&&/^#[0-9a-f]{6}$/i.test(value[key]))look[key]=value[key].toLowerCase();
   if(value?.finish==='metal'||value?.finish==='matte')look.finish=value.finish;
-  if(value?.stripe===1||value?.stripe===2)look.stripe=value.stripe;
-  if(value?.decal&&Object.hasOwn(badges,value.decal))look.decal=value.decal;
   return look;
 }
 const weaponSlots=Object.keys(mountCounts);
 const allLoadouts=equipment=>Object.fromEntries(weaponSlots.map(slot=>[slot,[...weaponLoadout(equipment,slot)]]));
-const fresh=()=>({version:1,look:{},credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
+const fresh=()=>({version:1,look:{},captain:null,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
 function validSave(value) {
   if(value?.version!==1||!Number.isSafeInteger(value.credits)||value.credits<0||!Array.isArray(value.owned)) return null;
   if(!value.equipment) return null;
@@ -53,7 +50,7 @@ function validSave(value) {
   if(!slots.every(slot=>mountCounts[slot]||ownedPart(slot,value.equipment[slot]))) return null;
   if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.hypot(value.x,value.z)>bounds+1) return null;
   const {equipment,credits,x,z,yaw}=value;
-  return {version:1,look:validLook(value.look),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
+  return {version:1,look:validLook(value.look),captain:normalizeCaptain(value.captain),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
     hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...value.owned.filter(id=>credit.has(id))])]};
 }
 let state=validSave(getLocal(SAVE))||fresh();
@@ -66,6 +63,68 @@ const cooldown=Object.fromEntries(weaponSlots.map(slot=>[slot,Array(mountCounts[
 const mapCenter=new T.Vector3();
 const radar=$('radar'), radarCtx=radar.getContext('2d'), view=$('view');
 const hangar=$('hangar-dialog'), preferences=$('settings-dialog');
+const captainDialog=$('captain-dialog');
+let captainDraft;
+const factionLabel=id=>id?t('faction'+id[0].toUpperCase()+id.slice(1)):t('independent');
+function updateCaptain(){
+  const captain=state.captain;
+  $('captain-profile').hidden=!captain;
+  if(!captain)return;
+  $('captain-name').textContent=captain.name;
+  $('captain-profile').setAttribute('aria-label',t('captainEdit')+' · '+captain.name+' · '+factionLabel(captain.faction));
+  paintAvatar($('captain-icon'),captain.avatar);
+  const emblem=$('captain-faction');
+  emblem.hidden=!captain.faction;
+  if(captain.faction)emblem.src='assets/logo/'+captain.faction+'.png';
+}
+function drawCaptainControls(){
+  const fields={...avatarFields,eyes:null,background:null};
+  $('captain-fields').replaceChildren(...Object.entries(fields).map(([key,choices])=>{
+    const label=document.createElement('label'),title=document.createElement('span');
+    const control=document.createElement(choices?'select':'input');
+    title.textContent=t(key);
+    control.id='avatar-'+key;
+    if(choices)choices.forEach((option,index)=>control.add(new Option(t(option),index)));
+    else control.type='color';
+    control.value=captainDraft.avatar[key];
+    control.oninput=()=>{
+      captainDraft.avatar[key]=choices?Number(control.value):control.value;
+      paintAvatar($('captain-preview'),captainDraft.avatar);
+    };
+    label.append(title,control);
+    return label;
+  }));
+  const factionOptions=$('faction-options');
+  factionOptions.replaceChildren(...['',...Object.keys(factions)].map(id=>{
+    const button=document.createElement('button');
+    button.type='button';button.dataset.faction=id;
+    button.setAttribute('aria-pressed',String(captainDraft.faction===id));
+    if(id){
+      const emblem=document.createElement('img');
+      emblem.src='assets/logo/'+id+'.png';emblem.alt='';
+      button.append(emblem);
+    }
+    button.append(factionLabel(id));
+    button.onclick=()=>{
+      captainDraft.faction=id;
+      for(const option of factionOptions.children)option.setAttribute('aria-pressed',String(option.dataset.faction===id));
+    };
+    return button;
+  }));
+  paintAvatar($('captain-preview'),captainDraft.avatar);
+}
+function openCaptain(){
+  if(captainDialog.open)return;
+  stop();
+  if(hangar.open)hangar.close();
+  const current=state.captain;
+  captainDraft={faction:current?.faction||'',avatar:{...avatarDefaults,...current?.avatar}};
+  const title=$('captain-title');
+  title.dataset.t=current?'captainEdit':'captainSetup';title.textContent=t(title.dataset.t);
+  $('captain-cancel').hidden=!current;
+  const input=$('captain-input');input.maxLength=nameLimit;input.value=current?.name||'';input.setCustomValidity('');
+  drawCaptainControls();captainDialog.showModal();input.focus();
+}
 const monsterSpecs=[
   ['shark',-4,-27,390,420,9], ['shark',40,23,390,420,9],
   ['squid',-37,-61,980,820,14], ['squid',30,-52,980,820,14],
@@ -88,9 +147,10 @@ function setupLocale(){
     link.href=href; link.target='_blank'; link.rel='noopener noreferrer'; link.textContent=t(name); li.append(link);
     return li;
   }));
-  $('lang').value=settings.lang; $('bgm').checked=settings.bgmOn;
+  $('lang').value=settings.lang;$('captain-language').value=settings.lang; $('bgm').checked=settings.bgmOn;
   $('volume').value=settings.bgmVol; $('volume-out').value=settings.bgmVol+'%';
-  redrawHangar(); updateHud();
+  redrawHangar(); updateHud();updateCaptain();
+  if(captainDialog.open)drawCaptainControls();
 }
 function drawPaint(){
   const panel=$('paint-options');
@@ -119,12 +179,12 @@ function drawPaint(){
     }
     el.append(input,reset,swatches);return el;
   });
-  const selects=Object.entries({finish:finishes,stripe:stripes,decal:badges}).map(([key,choices])=>{
+  const selects=Object.entries({finish:finishes}).map(([key,choices])=>{
     const el=row(key,key),input=document.createElement('select');
     input.id='paint-'+key;
     for(const [value,label] of Object.entries(choices))input.add(new Option(t(label),value));
-    input.value=state.look[key]??(key==='stripe'?'0':'');
-    input.onchange=()=>set(key,key==='stripe'?Number(input.value):input.value);
+    input.value=state.look[key]??'';
+    input.onchange=()=>set(key,input.value);
     el.append(input);return el;
   });
   panel.replaceChildren(...colors,...selects);
@@ -221,7 +281,8 @@ function resetField(){
 function applySave(value){
   stop();previewPart=null;state=value;resetField();rebuildShip();
   mapCenter.set(state.x,0,state.z);
-  updateHud(); redrawHangar();
+  updateHud(); redrawHangar();updateCaptain();
+  if(!state.captain)openCaptain();
 }
 function rescue(message='rescued'){
   stop(); resetField();
@@ -243,6 +304,21 @@ function loadValue(value){
   applySave(next); announce('loaded');
 }
 function bindUI(){
+  $('captain-language').replaceChildren(...Array.from($('lang').options,option=>option.cloneNode(true)));
+  $('captain-language').onchange=e=>{$('lang').value=e.target.value;$('lang').dispatchEvent(new Event('change'));};
+  $('captain-profile').onclick=openCaptain;
+  $('captain-cancel').onclick=()=>captainDialog.close();
+  $('captain-input').oninput=e=>e.target.setCustomValidity('');
+  captainDialog.addEventListener('cancel',e=>{if(!state.captain)e.preventDefault();});
+  $('captain-form').onsubmit=e=>{
+    e.preventDefault();
+    const input=$('captain-input'), captain=normalizeCaptain({...captainDraft,name:input.value});
+    if(!captain){input.setCustomValidity(t('captainName'));input.reportValidity();return;}
+    const saved=validSave(getLocal(SAVE));
+    state.captain=captain;
+    if(!putLocal(SAVE,saved?{...saved,captain}:state))announce('saveError');
+    updateCaptain();captainDialog.close();
+  };
   $('hangar').onclick=()=>{if(hangar.open){hangar.close();return;}stop();angle=state.yaw+2.31;elevation=Math.PI/4;redrawHangar();hangar.show();$('rotate').focus();};
   $('settings').onclick=()=>{if(hangar.open)hangar.close();stop();preferences.showModal();};
   $('stop').onclick=stop;
@@ -308,7 +384,7 @@ function controls(){
   const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   addEventListener('keydown',event=>{
     if(event.code==='Escape'&&hangar.open)hangar.close();
-    if(preferences.open||hangar.open||/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)||!movement.includes(event.code))return;
+    if(captainDialog.open||preferences.open||hangar.open||/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)||!movement.includes(event.code))return;
     event.preventDefault();destination=null;keys.add(event.code);
   });
   addEventListener('keyup',event=>keys.delete(event.code));
@@ -487,7 +563,7 @@ function resize(){
 function renderFrame(now){
   const dt=Math.min(0.05,Math.max(0,(now-renderFrame.last)/1000||0));
   renderFrame.last=now;elapsed+=dt;
-  if(!preferences.open&&!hangar.open){
+  if(!captainDialog.open&&!preferences.open&&!hangar.open){
     move(dt);combat(dt);targetTimer=Math.max(0,targetTimer-dt);
   }else syncShip(0,0);
   if(hangar.open&&preview)angle+=dt*0.62;
@@ -506,6 +582,7 @@ function renderFrame(now){
 }
 function init(){
   bindUI();setupLocale();
+  if(!state.captain)openCaptain();
   try{renderer=new T.WebGLRenderer({canvas:view,antialias:true});}
   catch{
     const failure=$('screen-error');failure.textContent=t('webgl');failure.hidden=false;
