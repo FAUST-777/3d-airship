@@ -335,10 +335,6 @@ function bindUI(){
   $('captain-language').replaceChildren(...Array.from($('lang').options,option=>option.cloneNode(true)));
   $('captain-language').onchange=e=>{$('lang').value=e.target.value;$('lang').dispatchEvent(new Event('change'));};
   $('captain-profile').onclick=openCaptain;
-  $('captain-export').onclick=()=>{
-    const canvas=document.createElement('canvas');paintFullCaptain(canvas,captainDraft.avatar);
-    const link=document.createElement('a');link.href=canvas.toDataURL('image/png');link.download='floating-kingdom-captain.png';link.click();
-  };
   $('captain-cancel').onclick=()=>captainDialog.close();
   const captainInput=$('captain-input');
   captainInput.addEventListener('compositionstart',()=>{composingName=true;});
