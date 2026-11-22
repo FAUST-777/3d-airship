@@ -127,7 +127,12 @@ const ko={
  engine:['중고 이온 추진기','쌍핵 플라즈마 엔진','태양돛 추진기'],main:['120mm 레일건','황금 캐논','2B9S 입자포'],
  gun:['7.7mm 펄스포','쌍열 레이저','네온 개틀링','고양이 레이저','3nm 속사포','고압 물대포'],missile:['군집 미사일','바이오 미사일','지중 관통 미사일','치킨 추적 미사일','블루 스파이럴 미사일'],
 };
+const missileNames={
+  s_swarm:['四連射飛彈','四连射导弹','Four-shot salvo','四連装ミサイル','4연발 미사일'],
+  s_spiral:['垂直分裂追蹤飛彈','垂直分裂追踪导弹','Vertical cluster missile','垂直分裂追尾ミサイル','수직 분열 추적 미사일'],
+};
 export function partName(id,lang) {
+  if(missileNames[id])return missileNames[id][Math.max(0,languages.indexOf(lang))];
   if(lang==='ja'||lang==='ko'){
     const part=parts[id], slot=part.type||part.slot;
     return (lang==='ja'?ja:ko)[slot]?.[sample[slot]?.indexOf(id)] || parts[id].n;

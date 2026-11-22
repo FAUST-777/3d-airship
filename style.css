@@ -95,3 +95,7 @@ progress::-moz-progress-bar{background:#8be2c5}
 #faction-options button{display:flex;align-items:center;gap:6px;font-size:11px;text-align:left;padding:.3rem .4rem}
 #faction-options img{width:23px;height:23px;object-fit:contain;flex:none}
 @media(max-width:700px){#captain-profile{max-width:34px}#captain-profile span,#captain-faction{display:none}.captain-editor{grid-template-columns:108px 1fr;gap:10px}#captain-preview{width:108px;height:108px}}
+
+#damage-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.damage-number{position:absolute;left:0;top:0;color:#ffe395;font-weight:900;font-size:clamp(15px,2vw,25px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:0 2px 4px #161519;-webkit-text-stroke:1px #422717;paint-order:stroke fill}
+.damage-number.player{color:#ff9788;-webkit-text-stroke-color:#472022}

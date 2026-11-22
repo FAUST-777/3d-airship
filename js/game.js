@@ -1,3 +1,4 @@
+import { createMissiles } from './missiles.js';
 import { avatarDefaults, fields as avatarFields, factions, nameLimit, normalizeCaptain, paintAvatar, paintFullCaptain } from './captain.js';
 import { parts } from './catalog.js';
 import { art } from './monster-art.js';
@@ -39,26 +40,28 @@ function validLook(value){
   return look;
 }
 const weaponSlots=Object.keys(mountCounts);
-const allLoadouts=equipment=>Object.fromEntries(weaponSlots.map(slot=>[slot,[...weaponLoadout(equipment,slot)]]));
+const missileId=id=>({s_bio:'s_swarm',s_drill:'s_spiral',s_chick:'s_spiral'})[id]||id;
+const allLoadouts=equipment=>Object.fromEntries(weaponSlots.map(slot=>[slot,weaponLoadout(equipment,slot).map(id=>slot==='missile'?missileId(id):id)]));
 const fresh=()=>({version:1,look:{},captain:null,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
 function validSave(value) {
   if(value?.version!==1||!Number.isSafeInteger(value.credits)||value.credits<0||!Array.isArray(value.owned)) return null;
   if(!value.equipment) return null;
   const loadouts=allLoadouts(value.equipment);
-  const ownedPart=(slot,id)=>sample[slot].includes(id)&&(value.owned.includes(id)||id===starters[slot]);
+  const owned=value.owned.map(missileId);
+  const ownedPart=(slot,id)=>sample[slot].includes(id)&&(owned.includes(id)||id===starters[slot]);
   if(!weaponSlots.every(slot=>loadouts[slot].length===mountCounts[slot]&&loadouts[slot].every(id=>ownedPart(slot,id)))) return null;
   if(!slots.every(slot=>mountCounts[slot]||ownedPart(slot,value.equipment[slot]))) return null;
   if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.abs(value.x)>1e9||Math.abs(value.z)>1e9) return null;
   const {equipment,credits,x,z,yaw}=value;
   return {version:1,look:validLook(value.look),captain:normalizeCaptain(value.captain),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
-    hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...value.owned.filter(id=>credit.has(id))])]};
+    hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...owned.filter(id=>credit.has(id))])]};
 }
 let state=validSave(getLocal(SAVE))||fresh();
-let renderer, ship, scene, camera, world, ashore=null, character=null, focus=null, destination=null, preview=false, previewPart=null, selected='hull', selectedMount=0;
+let renderer, ship, scene, camera, world, missileFx, ashore=null, character=null, focus=null, destination=null, preview=false, previewPart=null, selected='hull', selectedMount=0;
 let angle=0.86, elevation=0.45, zoom=47, elapsed=0, toastTimer, uiTimer=0, targetTimer=0;
 let pointer=null;
 const keys=new Set(), origin=new T.Vector3(), ray=new T.Raycaster(), flightPlane=new T.Plane(new T.Vector3(0,1,0),0);
-const projectiles=[], monsters=[];
+const projectiles=[], monsters=[], damageLabels=[];
 const cooldown=Object.fromEntries(weaponSlots.map(slot=>[slot,Array(mountCounts[slot]).fill(0)]));
 const mapCenter=new T.Vector3();
 const radar=$('radar'), radarCtx=radar.getContext('2d'), view=$('view');
@@ -146,7 +149,7 @@ function dock(){
   const dx=state.x-island.x,dz=state.z-island.z,d=Math.hypot(dx,dz)||1;
   ashore={island,x:island.x+dx/d*island.r*.69,z:island.z+dz/d*island.r*.69};
   for(const shot of projectiles)scene.remove(shot.mesh);
-  projectiles.length=0;focus=null;
+  projectiles.length=0;missileFx?.clear();focus=null;
   const canvas=document.createElement('canvas');
   paintFullCaptain(canvas,state.captain.avatar);
   const texture=new T.CanvasTexture(canvas);
@@ -156,7 +159,7 @@ function dock(){
   character.position.set(ashore.x,island.y+.32,ashore.z);scene.add(character);
 }
 const materials=new Map();
-const shotGeo=new T.SphereGeometry(1,7,5), rocketGeo=new T.ConeGeometry(1,4,7);
+const shotGeo=new T.SphereGeometry(1,7,5);
 const format=n=>Math.floor(n).toLocaleString(settings.lang);
 function announce(key,values){
   const out=$('toast'); out.textContent=t(key,values); out.hidden=false;
@@ -246,7 +249,7 @@ function redrawHangar(){
       previewPart=previewPart?.id===id?null:{slot:selected,id,mount:selectedMount};
       rebuildShip();redrawHangar();
     };
-    row.className='part'; img.src='assets/ship/'+(part.craft&&part.as||id)+'.webp'; img.alt='';
+    row.className='part'; img.src=selected==='missile'?(id==='s_swarm'?'assets/missile.png':'assets/carrier.png'):'assets/ship/'+(part.craft&&part.as||id)+'.webp'; img.alt='';
     name.textContent=partName(id,settings.lang); detail.textContent=owned?'':('◆ '+format(price));
     texts.append(name,detail); button.textContent=t(equipped?'equipped':owned?'equip':'buy');
     button.dataset.part=id; button.disabled=equipped||(!owned&&state.credits<price);
@@ -302,7 +305,9 @@ function stop(){ destination=null;keys.clear(); }
 function resetField(){
   focus=null;
   for(const shot of projectiles) scene?.remove(shot.mesh);
-  projectiles.length=0;
+  projectiles.length=0;missileFx?.clear();
+  for(const label of damageLabels)label.node.remove();
+  damageLabels.length=0;
   for(const m of monsters){m.hp=m.max;m.group.visible=true;m.group.position.set(m.homeX,0,m.homeZ);m.attack=1;}
   for(const slot of weaponSlots)cooldown[slot].fill(0);
 }
@@ -520,14 +525,56 @@ function despawnSector(key){
 }
 function shot(from,target,slot,damage,color,enemyShot=false){
   if(!materials.has(color))materials.set(color,new T.MeshBasicMaterial({color}));
-  const missile=slot==='missile', geo=missile?rocketGeo:shotGeo, object=new T.Mesh(geo,materials.get(color));
-  object.scale.setScalar(missile?0.18:slot==='main'?0.33:enemyShot?0.38:0.2);
+  const object=new T.Mesh(shotGeo,materials.get(color));
+  object.scale.setScalar(slot==='main'?0.33:enemyShot?0.38:0.2);
   object.position.copy(from);scene.add(object);
-  projectiles.push({mesh:object,target,damage,enemyShot,missile,age:0,speed:enemyShot?19:missile?31:slot==='main'?65:75});
+  projectiles.push({mesh:object,target,damage,enemyShot,age:0,speed:enemyShot?19:slot==='main'?65:75});
+}
+function floatDamage(amount,point,player){
+  if(amount<=0)return;
+  const node=document.createElement('span');
+  node.className=player?'damage-number player':'damage-number';
+  node.textContent='−'+Number(amount.toFixed(1)).toLocaleString(settings.lang);
+  $('damage-layer').append(node);
+  damageLabels.push({node,point:point.clone(),age:0,spread:(damageLabels.length%5-2)*9});
+}
+function updateDamageLabels(dt){
+  const p=new T.Vector3(),width=view.clientWidth,height=view.clientHeight;
+  for(let i=damageLabels.length-1;i>=0;i--){
+    const label=damageLabels[i];label.age+=dt;
+    if(label.age>=.85){label.node.remove();damageLabels.splice(i,1);continue;}
+    p.copy(label.point).project(camera);
+    label.node.hidden=p.z< -1||p.z>1||Math.abs(p.x)>1.13||Math.abs(p.y)>1.13;
+    label.node.style.transform='translate('+((p.x+1)*width/2+label.spread)+'px,'+((1-p.y)*height/2-label.age*39)+'px) translate(-50%,-50%)';
+    label.node.style.opacity=String(Math.min(1,(.85-label.age)*4));
+  }
+}
+function fireMissile(id,mount,target,damage){
+  const position=m=>m.group.position.clone().add(new T.Vector3(0,1.4,0));
+  const landed=(enemy,amount,point)=>{
+    if(enemy?.hp>0&&enemy.group.position.distanceTo(point)<6)damageEnemy(enemy,amount);
+  };
+  if(id==='s_swarm'){
+    missileFx.salvo(mount.userData.salvoPorts.map(port=>mount.localToWorld(port.clone())),
+      ()=>target.hp>0?position(target):null,(_,point)=>landed(target,damage/4,point));
+    return;
+  }
+  const targets=[];
+  const locate=i=>{
+    if(!targets[i]?.hp){
+      const active=monsters.filter(m=>m.hp>0&&Math.hypot(m.group.position.x-state.x,m.group.position.z-state.z)<95);
+      targets[i]=active[i%active.length]||null;
+    }
+    return targets[i]?position(targets[i]):null;
+  };
+  targets[0]=target;
+  missileFx.cluster(mount.localToWorld(mount.userData.muzzle.clone()),locate,(i,point)=>landed(targets[i],damage/5,point));
 }
 function damageEnemy(m,damage){
   if(m.hp<=0)return;
+  const before=m.hp;
   m.hp=Math.max(0,m.hp-damage);
+  floatDamage(before-m.hp,m.group.position.clone().add(new T.Vector3(0,4.6,0)),false);
   if(m.hp>0)return;
   state.credits+=m.reward;m.respawn=17;m.group.visible=false;
   announce('defeat',{name:t(m.id),n:format(m.reward)});
@@ -543,11 +590,15 @@ function updateShots(dt){
     };
     if(item.age>5||(!enemyShot&&target.hp<=0)){drop();continue;}
     const goal=enemyShot?ship.model.position.clone():target.group.position.clone().add(new T.Vector3(0,1.4,0));
-    if(item.missile&&item.age<0.24)goal.copy(mesh.position).add(new T.Vector3(0,10,0));
     const delta=goal.sub(mesh.position), distance=delta.length(), step=item.speed*dt;
     if(distance<step+0.45){
       drop();
-      if(enemyShot){state.hp-=item.damage;if(state.hp<=0){rescue('disabled');return;}}
+      if(enemyShot){
+        const before=state.hp,point=ship.model.position.clone().add(new T.Vector3(0,4.3,0));
+        state.hp=Math.max(0,state.hp-item.damage);
+        if(!state.hp){rescue('disabled');floatDamage(before,point,true);return;}
+        floatDamage(before-state.hp,point,true);
+      }
       else damageEnemy(target,item.damage);
       continue;
     }
@@ -589,7 +640,8 @@ function combat(dt){
       const part=parts[state.equipment[slot][index]];
       if(d>part.range*0.09||cooldown[slot][index]>0)return;
       cooldown[slot][index]=part.cd;
-      shot(mount.localToWorld(mount.userData.muzzle.clone()),focus,slot,part.dmg*multiplier,part.fxc||'#7df4ff');
+      if(slot==='missile')fireMissile(state.equipment[slot][index],mount,focus,part.dmg*multiplier);
+      else shot(mount.localToWorld(mount.userData.muzzle.clone()),focus,slot,part.dmg*multiplier,part.fxc||'#7df4ff');
     };
     for(const [index,mount] of ship.mounts.main.entries()){
       mount.rotation.y=clamp(aim,-1.22,1.22);
@@ -608,6 +660,7 @@ function combat(dt){
     for(const [index,mount] of ship.mounts.missile.entries())fire('missile',index,mount,3/mountCounts.missile);
   }
   updateShots(dt);
+  missileFx.update(dt);
 }
 function resize(){
   if(!renderer)return;
@@ -631,6 +684,7 @@ function renderFrame(now){
   camera.lookAt(mapCenter);
   if(hangar.open&&innerWidth>700)camera.lookAt(mapCenter.clone().add(new T.Vector3(Math.cos(angle)*5.4,0,-Math.sin(angle)*5.4)));
   world.animate(elapsed,state.x,state.z);
+  camera.updateMatrixWorld();updateDamageLabels(dt);
   renderer.render(scene,camera);
   uiTimer-=dt;
   if(uiTimer<=0){uiTimer=0.12;drawRadar();updateHud();}
@@ -649,6 +703,7 @@ function init(){
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.13;
   scene=new T.Scene();camera=new T.PerspectiveCamera(48,1,0.15,3100);
+  missileFx=createMissiles(scene,camera);
   world=createWorld(scene);world.stream(state.x,state.z,spawnEnemy,despawnSector);rebuildShip();
   mapCenter.set(state.x,0,state.z);
   resize();addEventListener('resize',resize);controls();

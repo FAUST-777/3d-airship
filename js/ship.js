@@ -4,7 +4,7 @@ export const sample = {
   hull:['h_haul','h_dart','h_old'], bow:['w_blunt','w_spike','w_drill'],
   bridge:['b_cab','b_tac','b_cat'], cargo:['c_small','c_std','c_cold'],
   engine:['e_ion','e_twin','e_sail'], main:['m_rail','m_gold','m_beam'],
-  gun:['g_pulse','g_laser','g_mini','g_cat','g_fab','g_hose'], missile:['s_swarm','s_bio','s_drill','s_chick','s_spiral'],
+  gun:['g_pulse','g_laser','g_mini','g_cat','g_fab','g_hose'], missile:['s_swarm','s_spiral'],
 };
 export const starters = Object.fromEntries(Object.entries(sample).map(([slot,ids])=>[slot,ids[0]]));
 const metal = '#5d6567', steel = '#8a9291', dark = '#2a3038', black = '#181f29', warm = '#75504a', bolt = '#a6a8a0';
@@ -254,30 +254,52 @@ function weapon(g,type,i) {
   g.userData.rotor=barrels>=4?rotor:null;
   g.userData.muzzle=new T.Vector3(0,0.46,-length-0.2);
 }
-function missile(g,i) {
-  const colors=[red,'#8ddfd3',red,'#ffb95c','#739cff'];
-  const count=[3,2,1,2,3][i], width=[1.42,1.13,.78,.91,1.51][i];
-  const armored=i===3||i===4;
-  solid(g,0,.24,0,width,.35,1.17,.83,dark);
-  solid(g,0,.48,.09,width*.91,.41,.97,.86,metal);
-  for(const side of [-1,1]){
-    solid(g,side*width*.44,.42,.11,.13,.47,.88,.76,steel);
-    for(const z of [-.28,.34])box(g,side*width*.48,.35,z,.07,.11,.14,colors[i],true);
+function missile(t,i) {
+  // Keep Water World's proportions; adapt the position-first mesh helpers.
+  const colors={metal:steel,hull:dark,accent:metal,trim:bolt,glow:cyan};
+  const meshBox=(g,w,h,d,c,x,y,z,e)=>box(g,x,y,z,w,h,d,c,e);
+  const meshCylinder=(g,rt,rb,h,c,x,y,z,n)=>tube(g,x,y,z,rt,rb,h,c,'y',n);
+  if(!i){
+    const columns = [-0.28, 0.28];
+    const ports = [];
+    meshCylinder(t, 0.38, 0.48, 0.11, colors.metal, 0, 0.055, 0.06, 12);
+    meshBox(t, 1.21, 0.55, 0.94, colors.hull, 0, 0.34, 0);
+    meshBox(t, 1.27, 0.08, 1.00, colors.metal, 0, 0.65, 0);
+    meshBox(t, 1.15, 0.45, 0.05, '#27333b', 0, 0.34, -0.49);
+    for (const side of [-1, 1]) {
+      meshBox(t, 0.09, 0.13, 0.91, colors.accent, side * 0.58, 0.55, 0);
+      for (const z of [-0.34, 0.33]) meshCylinder(t, 0.032, 0.032, 0.022, colors.trim, side * 0.49, 0.698, z, 6);
+      for (const z of [-0.17, -0.04, 0.09, 0.22]) {
+        meshBox(t, 0.025, 0.17, 0.056, '#263138', side * 0.612, 0.32, z).rotation.x = -0.32;
+      }
+    }
+    for (const y of [0.225, 0.466]) for (const x of columns) {
+      meshCylinder(t, 0.106, 0.115, 0.06, colors.metal, x, y, -0.534, 10).rotation.x = -Math.PI / 2;
+      meshCylinder(t, 0.075, 0.075, 0.013, '#111b22', x, y, -0.569, 10).rotation.x = Math.PI / 2;
+      if (x !== 0) ports.push(new T.Vector3(x, y, -0.58));
+    }
+    for (const x of [-0.13, 0, 0.13]) meshBox(t, 0.065, 0.035, 0.08, colors.glow, x, 0.706, 0.28, true);
+    t.userData.salvoPorts = ports;
+  }else{
+    meshBox(t, 0.99, 0.13, 1.25, colors.metal, 0, 0.09, 0);
+    meshBox(t, 0.91, 0.28, 1.12, colors.hull, 0, 0.26, 0);
+    for (const side of [-1, 1]) {
+      meshBox(t, 0.07, 0.09, 1.2, colors.accent, side * 0.43, 0.4, 0);
+      for (const z of [-0.53, 0.53]) {
+        meshBox(t, 0.12, 0.47, 0.11, colors.metal, side * 0.4, 0.36, z);
+        meshCylinder(t, 0.034, 0.034, 0.04, colors.trim, side * 0.4, 0.61, z, 6);
+      }
+    }
+    for (const x of [-0.245, 0.245]) for (const z of [-0.30, 0.30]) {
+      const active = x < 0 && z < 0;
+      meshCylinder(t, 0.166, 0.182, 0.49, colors.metal, x, 0.585, z, 10);
+      meshCylinder(t, 0.184, 0.173, 0.10, colors.trim, x, 0.84, z, 10);
+      meshCylinder(t, 0.125, 0.125, 0.018, '#152128', x, 0.898, z, 10);
+      if (!active) meshBox(t, 0.18, 0.023, 0.075, colors.accent, x, 0.912, z);
+      meshBox(t, 0.05, 0.09, 0.035, active ? colors.glow : colors.accent, x, 0.62, z - 0.17, active);
+    }
+    t.userData.muzzle = new T.Vector3(-0.245, 0.925, -0.30);
   }
-  for(let k=0;k<count;k++){
-    const x=(k-(count-1)/2)*.36, h=i===2?1.04:armored?.72:.83;
-    tube(g,x,h,0,.144,.162,.63,steel,'y',10);
-    for(const y of [h-.18,h+.19])tube(g,x,y,0,.167,.167,.078,dark,'y',10);
-    if(i===3)box(g,x,h+.31,0,.293,.088,.41,'#888973');
-    else tube(g,x,h+.40,0,.016,.121,.24,i===4?red:colors[i],'y',8);
-    box(g,x,.52,.58,.143,.062,.054,colors[i],true);
-  }
-  if(armored)for(const x of [-.28,.28]){
-    const face=solid(g,x,.42,.56,.32,.44,.19,.65,'#73767a');
-    face.rotation.x=-.20;
-  }
-  bolts(g,width*.39,.68,[-.25,.32]);
-  g.userData.muzzle=new T.Vector3(0,i===2?1.56:i===3?1.1:1.37,0);
 }
 export const mountCounts = { main:4, gun:6, missile:5 };
 export function weaponLoadout(equipment,slot){
