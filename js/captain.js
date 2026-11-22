@@ -1,3 +1,8 @@
+import { sprites } from './captain-art.js';
+
+const spriteImage=new Image();
+spriteImage.src=new URL('../assets/captain-imagegen.png',import.meta.url).href;
+const spriteReady=await spriteImage.decode().then(()=>true,()=>false);
 export const nameLimit=20;
 export const factions={
   boss:'荒闆財團',cat:'吸貓嚕狗集團',rift:'天空洞開採實業',bio:'兩隻雨傘生醫科技',
@@ -5,13 +10,14 @@ export const factions={
 };
 export const fields={
   gender:['male','female'],
+  face:['faceOne','faceTwo'],
   hair:['shortHair','longHair','spikeHair','bobHair','braidHair','ponyHair'],
   hat:['none','pilotCap','goggles','catEars','crown','beanie'],
   glasses:['none','squareGlasses','roundGlasses','visor'],
   mask:['none','clothMask','respirator','scarf'],
   necklace:['none','goldChain','bluePendant','choker'],
 };
-export const avatarDefaults={gender:0,hair:3,hat:0,glasses:0,mask:0,necklace:0,eyes:'#528bd2',background:'#17464a'};
+export const avatarDefaults={gender:0,face:0,hair:3,hat:0,glasses:0,mask:0,necklace:0,eyes:'#528bd2',background:'#17464a'};
 export function captainName(value){return typeof value==='string'?Array.from(value.trim()).slice(0,nameLimit).join('').trimEnd():'';}
 export function normalizeCaptain(value){
   const name=captainName(value?.name);
@@ -59,7 +65,45 @@ function pixelPen(canvas){
   };
   return {ctx,rect,poly};
 }
-function head({rect:r,poly:p},a){
+function artwork(ctx,kind,index,x,y,w,h){
+  const crop=sprites[kind][index];
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(spriteImage,...crop,x,y,w,h);
+}
+function generatedHead(ctx,a){
+  const face=document.createElement('canvas');face.width=66;face.height=78;
+  const fc=face.getContext('2d',{willReadFrequently:true});
+  artwork(fc,'heads',a.gender*2+a.face,0,0,66,78);
+  const [r,g,b]=a.eyes.slice(1).match(/../g).map(value=>parseInt(value,16));
+  const eyes=fc.getImageData(0,32,66,19);
+  for(let y=0;y<19;y++)for(let x=0;x<66;x++){
+    if(!((x>=15&&x<=30)||(x>=39&&x<=54)))continue;
+    const p=(y*66+x)*4,R=eyes.data[p],G=eyes.data[p+1],B=eyes.data[p+2];
+    const irises=a.face?R>G+13&&G>B+9&&R<180:B>R+15&&B>G+8;
+    if(!irises)continue;
+    const scale=.34+Math.max(R,G,B)/240;
+    eyes.data[p]=r*scale;eyes.data[p+1]=g*scale;eyes.data[p+2]=b*scale;
+  }
+  fc.putImageData(eyes,0,32);
+  ctx.drawImage(face,21,12);
+  const hairs=[[15,4,78,61],[15,3,78,85],[13,1,82,60],[15,4,78,86],[14,3,80,90],[14,0,82,91]];
+  artwork(ctx,'hair',a.hair,...hairs[a.hair]);
+  const hats=[[20,1,68,38],[31,15,46,32],[22,0,64,42],[30,1,50,34],[16,0,76,40]];
+  if(a.hat)artwork(ctx,'items',a.hat-1,...hats[a.hat-1]);
+  if(a.glasses)artwork(ctx,'items',a.glasses+4,31,46,46,19);
+  if(a.mask)artwork(ctx,'items',a.mask+7,...(a.mask===3?[33,72,42,30]:[30,59,48,23]));
+}
+function generatedNecklace(ctx,a,x,y,w,h){
+  if(!a.necklace)return;
+  ctx.save();
+  if(a.necklace===2)ctx.filter='hue-rotate(150deg) saturate(1.05)';
+  if(a.necklace===3)ctx.filter='grayscale(1) brightness(.65)';
+  artwork(ctx,'items',11,x,y,w,a.necklace===3?Math.max(2,Math.round(h*.45)):h);
+  ctx.restore();
+}
+
+function head({ctx,rect:r,poly:p},a){
+  if(spriteReady){generatedHead(ctx,a);return;}
   const [h0,h1,h2,h3]=hairPalettes[a.hair];
   const long=[1,3,4,5].includes(a.hair);
   if(a.hair===5){
@@ -187,7 +231,8 @@ export function paintAvatar(canvas,a,transparent=false){
   p(skin[3],[[46,81],[52,84],[65,87],[68,90],[62,94],[51,92],[43,88]]);
   p(navy[3],[[26,93],[40,91],[55,104],[42,101]]);
   p(navy[3],[[77,92],[87,94],[66,103],[55,104]]);
-  if(a.necklace){
+  if(spriteReady)generatedNecklace(pen.ctx,a,44,87,22,18);
+  else if(a.necklace){
     const color=['','#c29252','#78b9c7','#332b42'][a.necklace];
     p(color,[[43,90],[54,95],[61,96],[68,91],[70,92],[62,99],[54,98]]);
     if(a.necklace!==3)r(58,98,4,4,color);
@@ -228,7 +273,8 @@ export function paintFullCaptain(canvas,a){
   p(scarlet[2],[[38,75],[46,77],[43,79],[37,79]]);
   p(scarlet[2],[[49,77],[56,74],[58,76],[55,80]]);
   r(46,76,5,4,scarlet[1]);
-  if(a.necklace){
+  if(spriteReady)generatedNecklace(ctx,a,44,70,12,10);
+  else if(a.necklace){
     const color=['','#c29252','#78b9c7','#332b42'][a.necklace];
     r(44,71,10,2,color);r(48,73,3,3,color);
   }
