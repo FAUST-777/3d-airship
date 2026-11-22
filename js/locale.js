@@ -39,6 +39,7 @@ const dictionary={
   bobHair:["鮑伯頭","波波头","Bob","ボブ","단발"],
   braidHair:["編髮","编发","Braid","三つ編み","땋은 머리"],
   beanie:['針織帽','针织帽','Knit beanie','ニット帽','니트 비니'],
+  ponyHair:['馬尾','马尾','Ponytail','ポニーテール','포니테일'],
   pilotCap:["飛行帽","飞行帽","Pilot cap","飛行帽","비행모"],
   goggles:["護目鏡","护目镜","Goggles","ゴーグル","고글"],
   catEars:["貓耳","猫耳","Cat ears","猫耳","고양이 귀"],
