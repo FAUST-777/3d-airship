@@ -1,0 +1,155 @@
+const T = THREE;
+const lit = (color, extra = {}) => new T.MeshStandardMaterial({ color, flatShading: true, roughness: 0.94, ...extra });
+const mesh = (group, geometry, material, x = 0, y = 0, z = 0) => {
+  const object = new T.Mesh(geometry, material);
+  object.position.set(x, y, z);
+  group.add(object);
+  return object;
+};
+const point = (x, y, z) => new T.Vector3(x, y, z);
+export const bounds = 134;
+export const islands = [
+  { x: -22, y: 4, z: 7, r: 15, depth: 27, seed: 21 },
+  { x: 29, y: 6, z: -20, r: 15, depth: 23, seed: 56 },
+  { x: -31, y: 3, z: -37, r: 11, depth: 19, seed: 19 },
+  { x: 3, y: 8, z: -63, r: 11, depth: 19, seed: 11 },
+  { x: 60, y: 3, z: 2, r: 10, depth: 18, seed: 39 },
+  { x: -66, y: 6, z: 29, r: 13, depth: 25, seed: 78 },
+  { x: 53, y: 5, z: -75, r: 16, depth: 29, seed: 12 },
+  { x: -29, y: 5, z: 69, r: 12, depth: 22, seed: 30 },
+];
+function random(seed) {
+  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+function floatingIsland(spec, streams) {
+  const g = new T.Group();
+  g.position.set(spec.x, spec.y, spec.z);
+  const rand = random(spec.seed), {r, depth} = spec, segments = 18;
+  const shape = Array.from({length:segments}, (_, i) => {
+    const angle = i * 2 * Math.PI / segments;
+    const size = r * (i === 0 ? 1 : 0.87 + rand() * 0.22);
+    return point(Math.cos(angle) * size, i === 0 ? 0 : (rand() - 0.5) * 0.96, Math.sin(angle) * size);
+  });
+  const rings = [shape];
+  for (const [scale, y] of [[0.94,-3.4],[0.74,-depth*0.38],[0.42,-depth*0.73],[0.13,-depth*0.94]]) {
+    rings.push(shape.map(v => point(v.x * scale + (rand() - 0.5) * 1.7, y + (rand() - 0.5) * 2.2, v.z * scale + (rand() - 0.5) * 1.7)));
+  }
+  rings.push(shape.map(() => point(-r * 0.08, -depth, r * 0.06)));
+  const positions = [], colors = [];
+  const grass = [0x718c4c,0x557b49,0x648950,0x8b9958];
+  const rock = [[0x848054,0x827650,0x675e45],[0x8b674b,0x79573e,0x987555],[0x645248,0x785e4c,0x977750],[0x5d4a43,0x735442,0x8d674f],[0x554340,0x745748]];
+  function tri(a,b,c,palette) {
+    positions.push(...a.toArray(),...b.toArray(),...c.toArray());
+    const color = new T.Color(palette[Math.floor(rand()*palette.length)]);
+    for (let i=0;i<3;i++) colors.push(color.r,color.g,color.b);
+  }
+  for (let i=0;i<segments;i++) {
+    const j=(i+1)%segments;
+    tri(point(0,0.1,0),shape[j],shape[i],grass);
+    for (let layer=0;layer<rings.length-1;layer++) {
+      const top = rings[layer], bottom = rings[layer+1], palette=rock[layer];
+      tri(top[i],top[j],bottom[i],palette);
+      if (layer < rings.length-2) tri(top[j],bottom[j],bottom[i],palette);
+    }
+  }
+  const terrain = new T.BufferGeometry();
+  terrain.setAttribute('position', new T.Float32BufferAttribute(positions,3));
+  terrain.setAttribute('color', new T.Float32BufferAttribute(colors,3));
+  terrain.computeVertexNormals();
+  mesh(g,terrain,lit('#ffffff',{vertexColors:true,side:T.DoubleSide}));
+
+  const riverPoints = [[-0.49,0,0.11],[-0.25,0,0.05],[0.01,0,0.18],[0.27,0,0.15],[0.53,0,0.03],[0.79,0,-0.03],[1.01,0,0]];
+  const river = new T.CatmullRomCurve3(riverPoints.map(([x,,z]) => point(x*r,0.64,z*r)));
+  const water = new T.MeshPhongMaterial({color:0x55c9e5,shininess:65,emissive:0x123650});
+  const stream = mesh(g,new T.TubeGeometry(river,28,r*0.068,7,false),water);
+  stream.scale.y = 0.58;
+  stream.position.y = 0.4;
+  const height = depth+9, width = r*0.16;
+  const fall = new T.BufferGeometry();
+  fall.setAttribute('position',new T.Float32BufferAttribute([
+    r*0.988,0.8,-width/2, r*1.04,0.33,-width/2, r*1.035,-height,-width*0.75,
+    r*0.99,0.8,width/2, r*1.04,0.33,width/2, r*1.035,-height,width*0.75
+  ],3));
+  fall.setIndex([0,3,1,1,3,4,1,4,2,2,4,5]);
+  fall.setAttribute('uv',new T.Float32BufferAttribute([0,1,0,0.98,0,0,1,1,1,0.98,1,0],2));
+  const fallMaterial = new T.ShaderMaterial({
+    side:T.DoubleSide, transparent:true, depthWrite:false,
+    uniforms:{clock:{value:0}},
+    vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform float clock; varying vec2 vUv;
+    void main(){
+      float threads = sin(vUv.x*33.+sin(vUv.y*68.+clock*8.)*.56)*.15 + sin(vUv.y*57.+clock*11.+vUv.x*6.)*.1;
+      float edge=smoothstep(0.,.16,vUv.x)*smoothstep(0.,.16,1.-vUv.x);
+      gl_FragColor=vec4(vec3(.56,.86,.96)+threads,edge*smoothstep(0.,.4,vUv.y)*(.79+threads));
+      #include <colorspace_fragment>
+    }`
+  });
+  mesh(g,fall,fallMaterial);
+  streams.push(fallMaterial);
+  const foam = mesh(g,new T.SphereGeometry(width*0.47,12,7),new T.MeshBasicMaterial({color:0xc6f6ff,transparent:true,opacity:0.55}),r*1.01,0.49,0);
+  foam.scale.set(0.72,0.25,1.16);
+
+  const trunk = lit('#584936'), leaves = [lit('#38645a'),lit('#547857'),lit('#729263')];
+  const wood = new T.CylinderGeometry(0.13,0.22,1,6);
+  const crown = new T.ConeGeometry(1,1,7);
+  for (let i=0;i<24;i++) {
+    const x=(rand()*2-1)*r*0.79, z=(rand()*2-1)*r*0.79;
+    if (Math.hypot(x,z)>r*0.79 || Math.abs(z)<r*0.26) continue;
+    const size=1.5+rand()*3.2;
+    mesh(g,wood,trunk,x,size*0.25,z).scale.y=size*0.55;
+    for (let j=0;j<3;j++) mesh(g,crown,leaves[j],x,size*(0.48+j*0.23),z).scale.set(size*(0.43-j*0.095),size*0.51,size*(0.43-j*0.095));
+  }
+  const boulder = new T.DodecahedronGeometry(1,0);
+  for (let i=0;i<9;i++) {
+    const a=rand()*Math.PI*2, d=r*(0.47+rand()*0.35);
+    const stone = mesh(g,boulder,lit(i%2?'#929287':'#a8a794'),Math.cos(a)*d,0.55,Math.sin(a)*d);
+    stone.scale.set(0.7+rand()*1.5,0.5+rand()*1.3,0.8+rand()*1.5);
+    stone.rotation.y=rand()*6;
+  }
+  return g;
+}
+export function createWorld(scene) {
+  const skyColor=new T.Color('#a7cede');
+  scene.background = skyColor;
+  scene.fog = new T.FogExp2('#abcfe0',0.0055);
+  scene.add(new T.HemisphereLight(0xe9f9ff,0xa78868,2.05));
+  const sun = new T.DirectionalLight(0xffedc8,2.5);
+  sun.position.set(-80,120,50);
+  scene.add(sun);
+  const loader=new T.TextureLoader();
+  const earth=loader.load('assets/earth.jpg');
+  earth.colorSpace=T.SRGBColorSpace;
+  earth.anisotropy=4;
+  const surface=new T.ShaderMaterial({
+    uniforms:{photo:{value:earth},sky:{value:skyColor}},
+    vertexShader:`varying vec2 vUv; varying vec3 wp;
+      void main(){vUv=uv;wp=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+    fragmentShader:`uniform sampler2D photo; uniform vec3 sky; varying vec2 vUv; varying vec3 wp;
+      void main(){
+        vec3 land=texture2D(photo,vUv*vec2(.32,.53)+vec2(.34,.22)).rgb;
+        float haze=smoothstep(390.,1120.,length(cameraPosition.xz-wp.xz));
+        gl_FragColor=vec4(mix(land*vec3(.82,.94,1.),sky,haze),1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  const planet=mesh(scene,new T.PlaneGeometry(2700,2700),surface,0,-152,0);
+  planet.rotation.x=-Math.PI/2;
+  const airMaterial=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{sky:{value:skyColor}},
+    vertexShader:'varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}',
+    fragmentShader:`varying vec3 wp;uniform vec3 sky;void main(){
+     float d=length(cameraPosition.xz-wp.xz);
+     float haze=smoothstep(30.,520.,d);
+     float wave=sin(wp.x*.018+sin(wp.z*.018)*2.)*sin(wp.z*.04-wp.x*.009)*.027;
+     gl_FragColor=vec4(sky,mix(.28+wave,1.,haze));
+     #include <colorspace_fragment>
+    }`
+  });
+  const air=mesh(scene,new T.PlaneGeometry(2400,2400),airMaterial,0,-8,0);
+  air.rotation.x=-Math.PI/2;
+  air.renderOrder=2;
+  const streams=[];
+  for (const spec of islands) scene.add(floatingIsland(spec,streams));
+  return time => { for (const water of streams) water.uniforms.clock.value=time; };
+}
