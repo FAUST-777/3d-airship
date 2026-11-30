@@ -5,6 +5,7 @@ import { art } from './monster-art.js';
 import { buildShip, mountCounts, sample, starters, weaponLoadout } from './ship.js';
 import { createWorld, radarRange } from './world.js';
 import { languages, partName, translate } from './locale.js';
+import { installSkyMode } from './sky-mode.js';
 
 const T=THREE;
 const $=id=>document.getElementById(id);
@@ -42,7 +43,7 @@ function validLook(value){
 const weaponSlots=Object.keys(mountCounts);
 const missileId=id=>({s_bio:'s_swarm',s_drill:'s_spiral',s_chick:'s_spiral'})[id]||id;
 const allLoadouts=equipment=>Object.fromEntries(weaponSlots.map(slot=>[slot,weaponLoadout(equipment,slot).map(id=>slot==='missile'?missileId(id):id)]));
-const fresh=()=>({version:1,look:{},captain:null,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0});
+const fresh=()=>({version:1,look:{},captain:null,credits:1800,hp:parts[starters.hull].hp,equipment:{...starters,...allLoadouts(starters)},owned:Object.values(starters),x:0,z:10,yaw:0,flightMode:{}});
 function validSave(value) {
   if(value?.version!==1||!Number.isSafeInteger(value.credits)||value.credits<0||!Array.isArray(value.owned)) return null;
   if(!value.equipment) return null;
@@ -53,10 +54,11 @@ function validSave(value) {
   if(!slots.every(slot=>mountCounts[slot]||ownedPart(slot,value.equipment[slot]))) return null;
   if(![value.x,value.z,value.yaw,value.hp].every(Number.isFinite)||Math.abs(value.x)>1e9||Math.abs(value.z)>1e9) return null;
   const {equipment,credits,x,z,yaw}=value;
-  return {version:1,look:validLook(value.look),captain:normalizeCaptain(value.captain),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),
+  return {version:1,look:validLook(value.look),captain:normalizeCaptain(value.captain),equipment:{...equipment,...loadouts},credits,x,z,yaw:yaw%(2*Math.PI),flightMode:value.flightMode&&typeof value.flightMode==='object'?value.flightMode:{},
     hp:clamp(value.hp,1,parts[equipment.hull].hp),owned:[...new Set([...Object.values(starters),...owned.filter(id=>credit.has(id))])]};
 }
 let state=validSave(getLocal(SAVE))||fresh();
+const skyMode=installSkyMode({getState:()=>state,save,toast:message=>announce(message),openSettings:()=>preferences.showModal(),captain:()=>state.captain,paintAvatar});
 let renderer, ship, scene, camera, world, missileFx, ashore=null, character=null, focus=null, destination=null, preview=false, previewPart=null, selected='hull', selectedMount=0;
 let angle=0.86, elevation=0.45, zoom=47, elapsed=0, toastTimer, uiTimer=0, targetTimer=0;
 let pointer=null;
@@ -340,6 +342,7 @@ function bindUI(){
   $('captain-language').replaceChildren(...Array.from($('lang').options,option=>option.cloneNode(true)));
   $('captain-language').onchange=e=>{$('lang').value=e.target.value;$('lang').dispatchEvent(new Event('change'));};
   $('captain-profile').onclick=openCaptain;
+  $('ship-interior').onclick=()=>skyMode.interior();
   $('captain-cancel').onclick=()=>captainDialog.close();
   const captainInput=$('captain-input');
   captainInput.addEventListener('compositionstart',()=>{composingName=true;});
@@ -426,6 +429,7 @@ function controls(){
   const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   addEventListener('keydown',event=>{
     if(event.isComposing||event.keyCode===229)return;
+    if(skyMode.active())return;
     if(event.code==='Escape'&&hangar.open)hangar.close();
     if(captainDialog.open||preferences.open||hangar.open||/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)||!movement.includes(event.code))return;
     event.preventDefault();destination=null;keys.add(event.code);
@@ -670,7 +674,7 @@ function resize(){
 function renderFrame(now){
   const dt=Math.min(0.05,Math.max(0,(now-renderFrame.last)/1000||0));
   renderFrame.last=now;elapsed+=dt;
-  if(!captainDialog.open&&!preferences.open&&!hangar.open){
+  if(!skyMode.active()&&!captainDialog.open&&!preferences.open&&!hangar.open&&!$('flight-modal').open){
     move(dt);if(!ashore)combat(dt);targetTimer=Math.max(0,targetTimer-dt);
   }else syncShip(0,0);
   if(hangar.open&&preview)angle+=dt*0.62;
@@ -686,6 +690,7 @@ function renderFrame(now){
   world.animate(elapsed,state.x,state.z);
   camera.updateMatrixWorld();updateDamageLabels(dt);
   renderer.render(scene,camera);
+  skyMode.tick();
   uiTimer-=dt;
   if(uiTimer<=0){uiTimer=0.12;drawRadar();updateHud();}
   requestAnimationFrame(renderFrame);
@@ -707,7 +712,7 @@ function init(){
   world=createWorld(scene);world.stream(state.x,state.z,spawnEnemy,despawnSector);rebuildShip();
   mapCenter.set(state.x,0,state.z);
   resize();addEventListener('resize',resize);controls();
-  G.game={mood:()=>targetTimer>0?'fight':'sea'};
+  G.game={mood:()=>targetTimer>0?'fight':'sea',save};
   G.BGM.init();
   requestAnimationFrame(renderFrame);
 }
