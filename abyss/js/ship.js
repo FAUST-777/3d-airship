@@ -82,6 +82,11 @@ function pipe(g,pts,r,c=warm,clamps=0){
   draw(g,new T.TubeGeometry(curve,Math.max(8,pts.length*6),r,6,false),c,0,0,0);
   for(let i=1;i<=clamps;i++){const p=curve.getPoint(i/(clamps+1));box(g,p.x,p.y,p.z,r*3.2,r*3.2,r*1.6,dark);}
 }
+function horn(g,pts,r0,r1,c,seg=24){ // 第 121 輪：漸細的角（沿曲線從 r0 收到 r1）
+  const curve=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(curve,seg,1,7,false),pos=geo.attributes.position,v=new T.Vector3();
+  for(let i=0;i<=seg;i++){const ctr=curve.getPointAt(i/seg),r=r0+(r1-r0)*Math.pow(i/seg,.8);for(let j=0;j<=7;j++){const k=i*8+j;v.fromBufferAttribute(pos,k).sub(ctr).multiplyScalar(r).add(ctr);pos.setXYZ(k,v.x,v.y,v.z);}}
+  geo.computeVertexNormals();return draw(g,geo,c,0,0,0);
+}
 function rails(g,x,y,z,count,color){ for(let i=0;i<count;i++)box(g,x,y,z+i*0.19,0.083,0.11,0.092,color,true); }
 function bolts(g,width,y,zs){ for(const sign of [-1,1])for(const z of zs)tube(g,sign*width,y,z,0.075,0.075,0.052,bolt,'y',6); }
 function solid(g,x,y,z,w,h,d,taper,c){
@@ -120,36 +125,39 @@ function mergeStatic(g){
 
 // ── 船體（13 款）：共用潛艇殼＋各款的特徵 ────────────────────────────────
 const HULLS={
-  h_haul:{w:4.85,l:13.4,c:'#4c5964'}, h_dart:{w:3.82,l:14.65,c:'#43535c'}, h_old:{w:4.34,l:13,c:'#535a5a',rust:1},
-  h_std:{w:4.4,l:13.6,c:'#505c66'}, h_gold:{w:4.5,l:13.8,c:'#4a4740',gold:1}, h_mine:{w:5.35,l:12.9,c:'#55504a',mine:1},
+  h_haul:{w:4.85,l:13.4,c:'#4c5964'}, h_dart:{w:3.3,l:15.8,c:'#43535c',dart:1}, h_old:{w:4.34,l:13,c:'#535a5a',rust:1},
+  h_std:{w:4.4,l:13.6,c:'#505c66'}, h_gold:{w:4.5,l:13.8,c:'#4c5862',gold:1}, h_mine:{w:5.35,l:12.9,c:'#55504a',mine:1,box:1},
   h_mech:{w:4.9,l:13.4,c:'#454c54',mech:1}, h_eco:{w:3.95,l:14.4,c:'#3c4a4e',eco:1}, h_judge:{w:5.1,l:14.2,c:'#4b5655',judge:1},
-  h_scrap:{w:4.5,l:13.4,c:'#5a5650',scrap:1}, h_blade:{w:4.05,l:15,c:'#4f5357',blade:1}, h_wraith:{w:4.2,l:14.8,c:'#3f3d4a',wraith:1},
+  h_scrap:{w:4.5,l:13.4,c:'#4e5862',scrap:1}, h_blade:{w:4.05,l:15,c:'#4f5357',blade:1}, h_wraith:{w:4.2,l:14.8,c:'#3f3d4a',wraith:1},
   h_bastion:{w:5.5,l:13.2,c:'#4d5258',bastion:1},
 };
 function hull(g,id){
   const H=HULLS[id]||HULLS.h_haul, width=H.w, length=H.l, radius=width/2, i=Object.keys(HULLS).indexOf(id);
-  const profile=[[-.5,.17],[-.48,.42],[-.44,.66],[-.38,.84],[-.30,.95],[-.20,.99],[-.08,1],[.08,1],[.2,.98],[.3,.92],[.38,.8],[.44,.64],[.48,.5],[.5,.37]];
+  const profile=H.box?[[-.5,.42],[-.48,.7],[-.45,.88],[-.4,.97],[-.3,1],[-.2,1],[-.08,1],[.08,1],[.2,1],[.3,1],[.38,.98],[.44,.9],[.48,.78],[.5,.62]]
+    :[[-.5,.17],[-.48,.42],[-.44,.66],[-.38,.84],[-.30,.95],[-.20,.99],[-.08,1],[.08,1],[.2,.98],[.3,.92],[.38,.8],[.44,.64],[.48,.5],[.5,.37]];
+  const se=v=>H.box?Math.sign(v)*Math.pow(Math.abs(v),.3):v; // 第 118 輪：天空洞截面接近長方形
   const shell=geometry('submarine'+id,()=>{
     const vertices=[],triangles=[],facets=20;
     for(const [axial,section] of profile)for(let n=0;n<facets;n++){
-      const angle=2*Math.PI*n/facets+(Math.round(axial*20)%2?Math.PI/facets*.35:0);
-      vertices.push(Math.sin(angle)*radius*section,Math.cos(angle)*1.62*section-0.32,axial*length);
+      const angle=2*Math.PI*n/facets+(!H.box&&Math.round(axial*20)%2?Math.PI/facets*.35:0);
+      vertices.push(se(Math.sin(angle))*radius*section,se(Math.cos(angle))*1.62*section-0.32,axial*length);
     }
     for(let row=0;row<profile.length-1;row++)for(let n=0;n<facets;n++){const a=row*facets+n,b=row*facets+(n+1)%facets;triangles.push(a,a+facets,b,b,a+facets,b+facets);}
     const shape=new T.BufferGeometry();shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3));shape.setIndex(triangles);shape.computeVertexNormals();return shape;
   });
   draw(g,shell,H.c,0,0,0);
-  const accentA=H.gold?brass:H.eco?'#7cff6a':H.wraith?magenta:H.blade||H.judge?red:cyan, accentB=H.gold?magenta:H.eco?cyan:red;
+  const accentA=H.eco?'#7cff6a':H.wraith?magenta:H.blade||H.judge?red:cyan, accentB=H.eco?cyan:red; // 第 118 輪：荒闆、拼裝不再有金色、拼色
   tube(g,0,-0.32,-length*0.5,0.27,0.40,0.14,dark);
   tube(g,0,-0.32,length*0.5,0.68,0.52,0.16,dark);
   for(const [z,section] of [[-.38,.86],[-.27,.985],[-.1,1],[.11,1],[.27,.94],[.41,.69]]){
-    const seam=torus(g,0,-0.32,z*length,1,0.035,H.gold?brass:dark);seam.scale.set(radius*section+.02,1.62*section+.02,1);
-    const s2=torus(g,0,-0.32,z*length+.14,1,0.014,H.gold?'#e0c070':warm);s2.scale.set(radius*section+.015,1.62*section+.015,1);
+    if(H.box){for(const [w,h,y] of [[radius*2*section+.06,.07,1.62*section-.32],[radius*2*section+.06,.07,-1.62*section-.32]])box(g,0,y,z*length,w,h,.12,dark);for(const sd of [-1,1])box(g,sd*(radius*section+.03),-.32,z*length,.07,3.24*section,.12,dark);continue;}
+    const seam=torus(g,0,-0.32,z*length,1,0.035,dark);seam.scale.set(radius*section+.02,1.62*section+.02,1);
+    const s2=torus(g,0,-0.32,z*length+.14,1,0.014,warm);s2.scale.set(radius*section+.015,1.62*section+.015,1);
   }
   const deck=solid(g,0,1.03,-0.68,width*0.50,0.34,length*0.80,0.69,'#2e363e');deck.name='dorsal deck';
   for(let n=0;n<7;n++){
     const z=-length*.36+n*length*.1, w=width*.42*(n<2?.82+n*.08:1);
-    plate(g,0,1.18,z,w,.1,length*.085,H.scrap&&n%2?'#6a4a3a':metal,H.gold?'#8a7444':'#4a535c');
+    plate(g,0,1.18,z,w,.1,length*.085,metal,'#4a535c');
     if(n%3===1){tube(g,0,1.27,z,.22,.24,.06,dark,'y',8);tube(g,0,1.3,z,.15,.15,.03,steel,'y',8);}
   }
   for(const side of [-1,1]){
@@ -160,12 +168,12 @@ function hull(g,id){
     const edge=side*radius;
     for(let n=0;n<6;n++){
       const z=-3.78+n*1.39;
-      const pl=solid(g,edge*0.91,0.08,z,.46,.66,1.22,0.82,H.scrap?['#5c6670','#6a4a3a','#4a5a4a'][n%3]:metal);pl.rotation.z=side*-0.31;
-      const inset=solid(g,edge*0.965,0.1,z,.08,.5,.9,0.85,H.gold?'#9a8048':steel);inset.rotation.z=side*-0.31;
+      const pl=solid(g,edge*0.91,0.08,z,.46,.66,1.22,0.82,metal);pl.rotation.z=side*-0.31;
+      const inset=solid(g,edge*0.965,0.1,z,.08,.5,.9,0.85,steel);inset.rotation.z=side*-0.31;
       neon(g,edge*0.985,0.36,z-.39,0.035,0.1,0.2,n%2?accentA:accentB);
       box(g,edge*0.91,-0.34,z+.14,0.12,0.07,0.48,'#1b2a30');
       vents(g,edge*.86,.52,z+.3,.18,.36,4,steel,'z');
-      box(g,edge*.99,-.05,z-.1,.04,.12,.12,H.gold?magenta:amber,true);
+      box(g,edge*.99,-.05,z-.1,.04,.12,.12,amber,true);
     }
     tube(g,edge*.86,-.75,-.2,.32,.32,length*.62,'#2a3238','z',8);
     for(let n=0;n<5;n++)tube(g,edge*.86,-.75,-length*.26+n*length*.13,.36,.36,.12,dark,'z',8);
@@ -179,8 +187,8 @@ function hull(g,id){
     while(z<length*.38){
       const len=.55+rnd()*.7, zc=z+len/2, sec=secAt(zc/length)*1.015;
       const nx=Math.sin(a)/radius, ny=Math.cos(a)/1.62, nl=Math.hypot(nx,ny);
-      const px=side*Math.sin(a)*radius*sec, py=Math.cos(a)*1.62*sec-.32;
-      const col=H.scrap?['#4a4f55','#6a4a3a','#5a5a48','#3e4751'][Math.floor(rnd()*4)]:H.gold&&rnd()<.3?'#8a7444':rnd()<.25?steel:'#3e4751';
+      const px=side*se(Math.sin(a))*radius*sec, py=se(Math.cos(a))*1.62*sec-.32;
+      const col=rnd()<.25?steel:'#3e4751';
       const pl=chamfer(g,px+side*nx/nl*.03,py+ny/nl*.03,zc,.62,.07,len-.06,col,.3);
       pl.rotation.z=Math.atan2(-side*nx,ny);
       const r2=rnd();
@@ -200,9 +208,15 @@ function hull(g,id){
   bolts(g,radius*0.36,1.22,[-3.3,-1.7,-0.1,1.5,3.0]);
   for(const [x,h] of [[-.5,.5],[.45,.8],[.1,.35]]){tube(g,x,1.5+h/2,-length*.3,.03,.04,h,bolt,'y',6);box(g,x,1.5+h,-length*.3,.09,.09,.09,x>0?red:cyan,true);}
   // ── 各款特徵 ──
-  if(H.gold){ // 鍍金：金色拱窗、金色飾帶、背部金尖頂
-    for(const side of [-1,1])for(let n=0;n<5;n++){const z=-length*.28+n*length*.12;chamfer(g,side*radius*.98,.55,z,.08,.5,.32,brass,.4);box(g,side*radius*1.0,.5,z,.05,.34,.18,magenta,true);}
-    for(const z of [-length*.2,length*.05,length*.28])tube(g,0,1.55,z,0,.18,.6,brass,'y',6);
+  if(H.gold){ // 荒闆（第 118 輪：拿掉金色，跟其他船殼同色）：船頭兩側一對往前彎的牛角、背上三根尖頂
+    for(const side of [-1,1]){
+      const P=[[side*radius*.62,.95,-length*.33],[side*(radius+.7),1.15,-length*.36],[side*(radius+1.3),1.75,-length*.42],[side*(radius+1.2),2.45,-length*.5],[side*(radius+.7),2.85,-length*.55]];
+      const cv=new T.CatmullRomCurve3(P.map(p=>new T.Vector3(...p))),R=[.36,.28,.2,.13,.07];
+      for(let k=0;k<4;k++){const a=[0,.25,.5,.75][k],b=a+.27;pipe(g,[0,.5,1].map(f=>cv.getPoint(a+(b-a)*f).toArray()),R[k],k?steel:metal,0);}
+      const tip=cv.getPoint(1),dir=cv.getTangent(1);const c=tube(g,tip.x,tip.y,tip.z,0,.08,.4,steel,'y',6);c.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);c.position.addScaledVector(dir,.15);
+      tube(g,side*radius*.62,.95,-length*.33,.4,.4,.3,dark,'x',8);for(let k=0;k<3;k++)torus(g,...cv.getPoint(.12+k*.18).toArray(),R[k]+.03,.03,dark).lookAt(cv.getPoint(.13+k*.18).add(new T.Vector3()).clone());
+    }
+    for(const z of [-length*.2,length*.05,length*.28])tube(g,0,1.55,z,0,.18,.6,steel,'y',6);
   }
   if(H.mine){ // 礦工：兩側礦石斗、厚夾板、警示條
     for(const side of [-1,1]){
@@ -217,9 +231,113 @@ function hull(g,id){
   }
   if(H.eco){ // 碳纖維：背上兩道綠色導流鰭
     for(const side of [-1,1]){const f=solid(g,side*width*.18,1.5,length*.05,.08,.5,length*.5,.3,'#2a3438');neon(g,side*width*.18,1.76,length*.05,.03,.03,length*.4,'#7cff6a');}
+    // 第 118 輪：環形裝飾：繞船身的三道環（深色環＋綠色光環）、背上兩個立環
+    for(const z of [-3.08,-.3,2.48]){const sec=secAt(z/length),o=torus(g,0,-.32,z,1,.09,'#2a3438');o.scale.set(radius*sec+.12,1.62*sec+.12,1);const gl=torus(g,0,-.32,z+.13,1,.035,'#7cff6a');gl.scale.set(radius*sec+.1,1.62*sec+.1,1);gl.material=material('#7cff6a',true);}
+    for(const z of [-length*.12,length*.22]){const r=torus(g,0,1.85,z,.42,.05,'#2a3438');r.rotation.y=Math.PI/2;const r2=torus(g,0,1.85,z,.3,.025,cyan);r2.rotation.y=Math.PI/2;r2.material=material(cyan,true);tube(g,0,1.5,z,.05,.05,.3,dark,'y',6);}
+    const halo=torus(g,0,-.32,-length*.44,1,.05,'#7cff6a');halo.scale.set(radius*.75,1.62*.75,1);halo.material=material('#7cff6a',true);
   }
   if(H.judge){ // 審判者：纏繞全身的紅色粗管線
     for(const side of [-1,1]){pipe(g,[[side*radius*.8,.9,-length*.4],[side*radius*1.05,.3,-length*.2],[side*radius*.95,.9,0],[side*radius*1.05,.2,length*.2],[side*radius*.8,.8,length*.38]],.11,'#8a2a3a',6);}
+    // 第 118 輪：蒸氣龐克：三條並排的銅管、壓力錶、閥門轉輪、背上的煙囪
+    const cu='#9a5a34',br2='#7a6a4a';
+    for(const side of [-1,1]){
+      for(const [k,y] of [[0,-.5],[1,-.68],[2,-.86]])pipe(g,[[side*radius*.93,y,-length*.38],[side*(radius*1.0+.05),y-.05,-length*.15],[side*(radius*1.0+.05),y-.05,length*.15],[side*radius*.9,y,length*.4]],.05,k===1?br2:cu,k===1?4:0);
+      for(const z of [-length*.3,length*.02,length*.3]){
+        const x=side*(radius*.98+.08);tube(g,x,.68,z,.2,.2,.08,br2,'x',12);const face=tube(g,x+side*.05,.68,z,.16,.16,.02,'#e8e2d0','x',12);
+        const nd=box(g,x+side*.07,.7,z,.01,.14,.02,red);nd.rotation.x=.6;
+        const wheel=torus(g,side*(radius*.9+.25),-.15,z+1.2,.18,.025,warm);wheel.rotation.y=Math.PI/2;for(let k=0;k<3;k++)box(g,side*(radius*.9+.25),-.15,z+1.2,.02,.34,.03,warm).rotation.x=k*Math.PI/3;
+        tube(g,side*(radius*.9+.12),-.15,z+1.2,.05,.05,.25,dark,'x',6);
+      }
+    }
+    for(const [x,z,h] of [[-.75,length*.3,1.3],[.75,length*.3,1.3],[0,length*.36,1.7]]){
+      tube(g,x,1.3+h/2,z,.17,.2,h,dark,'y',10);for(let k=0;k<3;k++)tube(g,x,1.35+k*h*.33,z,.23,.23,.08,k%2?cu:br2,'y',10);tube(g,x,1.3+h+.06,z,.25,.17,.14,cu,'y',10);
+    }
+    pipe(g,[[-.75,1.9,length*.3],[-.4,2.3,length*.33],[0,2.4,length*.36]],.06,cu,2);pipe(g,[[.75,1.9,length*.3],[.4,2.3,length*.33],[0,2.4,length*.36]],.06,cu,2);
+    for(let n=0;n<4;n++)pipe(g,[[-width*.24,1.35,-length*.3+n*length*.16],[0,1.7,-length*.3+n*length*.16+.2],[width*.24,1.35,-length*.3+n*length*.16]],.045,cu,2);
+  }
+  if(H.blade){ // 第 118 輪：赤刃鋸齒；第 120 輪：尖刺全部往斜上 45 度、全紅，船尾加一組刀鋒尾翼
+    const RB='#c4161c',up=new T.Vector3(0,1,0);
+    const spike=(x,y,z,dir,len,r)=>{const t=tube(g,x+dir.x*len/2,y+dir.y*len/2,z+dir.z*len/2,0,r,len,RB,'y',4);t.rotation.set(0,0,0);t.quaternion.setFromUnitVectors(up,dir.clone().normalize());};
+    for(const side of [-1,1])for(const [y,k] of [[.55,1],[-.55,.92]]){
+      for(let n=0;n<26;n++){const z=-length*.4+n*length*.031,sec=secAt(z/length);spike(side*(radius*sec*k-.05),y,z,new T.Vector3(side,1,.18),.7,.13);}
+      neon(g,side*(radius*k*.97),y,0,.03,.04,length*.72,red);
+    }
+    for(let n=0;n<14;n++)spike(0,1.3,-length*.3+n*length*.045,new T.Vector3(0,1,.55),.6,.13); // 背脊一排
+    for(const side of [-1,1]){ // 刀鋒尾翼：往後掠的大刀片（斜上 45 度）＋水平刀翼
+      const vb=draw(g,geometry('bladeV'+side,()=>flatWing([[0,0],[2.6*side,1.5],[3.3*side,3.4],[1.3*side,2.1],[.2*side,2.4]],.1)),RB,0,0,0);
+      vb.position.set(side*.5,1.1,length*.36);vb.rotation.z=side*Math.PI/4;
+      const hb=draw(g,geometry('bladeH'+side,()=>flatWing([[0,0],[2.2*side,1.3],[2.9*side,3.0],[1.0*side,1.9],[.2*side,2.2]],.1)),RB,0,0,0);
+      hb.position.set(side*(radius*.6),-.45,length*.38);
+      neon(g,side*1.9,2.4,length*.36+2.2,.04,.04,1.3,red).rotation.z=side*Math.PI/4;
+    }
+    const kb=draw(g,geometry('bladeK',()=>flatWing([[0,0],[1.2,2.4],[0,3.2],[-.15,1.2]],.1)),RB,0,0,0);kb.rotation.z=-Math.PI/2;kb.position.set(0,-1.3,length*.36); // 船尾下方的刀鰭
+  }
+  if(H.mine){ // 礦工：兩側礦石斗、厚夾板、警示條
+    for(const side of [-1,1]){
+      for(const z of [-length*.18,length*.12]){chamfer(g,side*(radius+.35),-.2,z,.7,1.0,2.2,'#3c3a36',.25);box(g,side*(radius+.72),-.2,z,.04,.7,1.6,hazard()).userData.keep=true;for(let k=0;k<3;k++)draw(g,geometry('ore',()=>new T.DodecahedronGeometry(.22,0)),k%2?'#8a6a3a':'#4dffd2',side*(radius+.35),.38,z-.5+k*.5,k===1);}
+    }
+  }
+  if(H.mech||H.bastion){ // 裝甲：一層又一層的厚裝甲塊
+    for(const side of [-1,1])for(let n=0;n<4;n++){const z=-length*.27+n*length*.17;chamfer(g,side*(radius*.97),.25,z,.3,.9,length*.13,H.bastion?'#5a5e64':'#4a525a',.25);neon(g,side*(radius*1.08),.4,z,.03,.06,.5,red);}
+  }
+  if(H.bastion){ // 堡壘：背上城垛
+    for(let n=0;n<5;n++){const z=-length*.3+n*length*.15;for(const side of [-1,1])chamfer(g,side*width*.26,1.42,z,.36,.36,.5,'#5a5e64',.3);}
+  }
+  if(H.eco){ // 碳纖維：背上兩道綠色導流鰭
+    for(const side of [-1,1]){const f=solid(g,side*width*.18,1.5,length*.05,.08,.5,length*.5,.3,'#2a3438');neon(g,side*width*.18,1.76,length*.05,.03,.03,length*.4,'#7cff6a');}
+    // 第 118 輪：環形裝飾：繞船身的三道環（深色環＋綠色光環）、背上兩個立環
+    for(const z of [-3.08,-.3,2.48]){const sec=secAt(z/length),o=torus(g,0,-.32,z,1,.09,'#2a3438');o.scale.set(radius*sec+.12,1.62*sec+.12,1);const gl=torus(g,0,-.32,z+.13,1,.035,'#7cff6a');gl.scale.set(radius*sec+.1,1.62*sec+.1,1);gl.material=material('#7cff6a',true);}
+    for(const z of [-length*.12,length*.22]){const r=torus(g,0,1.85,z,.42,.05,'#2a3438');r.rotation.y=Math.PI/2;const r2=torus(g,0,1.85,z,.3,.025,cyan);r2.rotation.y=Math.PI/2;r2.material=material(cyan,true);tube(g,0,1.5,z,.05,.05,.3,dark,'y',6);}
+    const halo=torus(g,0,-.32,-length*.44,1,.05,'#7cff6a');halo.scale.set(radius*.75,1.62*.75,1);halo.material=material('#7cff6a',true);
+  }
+  if(H.judge){ // 審判者：纏繞全身的紅色粗管線
+    for(const side of [-1,1]){pipe(g,[[side*radius*.8,.9,-length*.4],[side*radius*1.05,.3,-length*.2],[side*radius*.95,.9,0],[side*radius*1.05,.2,length*.2],[side*radius*.8,.8,length*.38]],.11,'#8a2a3a',6);}
+    // 第 118 輪：蒸氣龐克：三條並排的銅管、壓力錶、閥門轉輪、背上的煙囪
+    const cu='#9a5a34',br2='#7a6a4a';
+    for(const side of [-1,1]){
+      for(const [k,y] of [[0,-.5],[1,-.68],[2,-.86]])pipe(g,[[side*radius*.93,y,-length*.38],[side*(radius*1.0+.05),y-.05,-length*.15],[side*(radius*1.0+.05),y-.05,length*.15],[side*radius*.9,y,length*.4]],.05,k===1?br2:cu,k===1?4:0);
+      for(const z of [-length*.3,length*.02,length*.3]){
+        const x=side*(radius*.98+.08);tube(g,x,.68,z,.2,.2,.08,br2,'x',12);const face=tube(g,x+side*.05,.68,z,.16,.16,.02,'#e8e2d0','x',12);
+        const nd=box(g,x+side*.07,.7,z,.01,.14,.02,red);nd.rotation.x=.6;
+        const wheel=torus(g,side*(radius*.9+.25),-.15,z+1.2,.18,.025,warm);wheel.rotation.y=Math.PI/2;for(let k=0;k<3;k++)box(g,side*(radius*.9+.25),-.15,z+1.2,.02,.34,.03,warm).rotation.x=k*Math.PI/3;
+        tube(g,side*(radius*.9+.12),-.15,z+1.2,.05,.05,.25,dark,'x',6);
+      }
+    }
+    for(const [x,z,h] of [[-.75,length*.3,1.3],[.75,length*.3,1.3],[0,length*.36,1.7]]){
+      tube(g,x,1.3+h/2,z,.17,.2,h,dark,'y',10);for(let k=0;k<3;k++)tube(g,x,1.35+k*h*.33,z,.23,.23,.08,k%2?cu:br2,'y',10);tube(g,x,1.3+h+.06,z,.25,.17,.14,cu,'y',10);
+    }
+    pipe(g,[[-.75,1.9,length*.3],[-.4,2.3,length*.33],[0,2.4,length*.36]],.06,cu,2);pipe(g,[[.75,1.9,length*.3],[.4,2.3,length*.33],[0,2.4,length*.36]],.06,cu,2);
+    for(let n=0;n<4;n++)pipe(g,[[-width*.24,1.35,-length*.3+n*length*.16],[0,1.7,-length*.3+n*length*.16+.2],[width*.24,1.35,-length*.3+n*length*.16]],.045,cu,2);
+  }
+  if(H.blade){ // 第 118 輪：赤刃：兩側上下兩排鋸齒、龍骨一排往下的鋸齒，齒根一條紅光
+    for(const side of [-1,1])for(const [y,k] of [[.55,1],[-.55,.92]]){
+      for(let n=0;n<26;n++){const z=-length*.4+n*length*.031,sec=secAt(z/length),x=side*(radius*sec*k+.02);const t=tube(g,x,y,z,0,.25,.64,'#7a7f84','x',4);t.rotation.z=side>0?-Math.PI/2:Math.PI/2;t.rotation.y=side*-.5;t.scale.set(1,1,.45);}
+      neon(g,side*(radius*k*.97),y,0,.03,.04,length*.72,red);
+    }
+    for(let n=0;n<16;n++){const t=tube(g,0,-2.1,-length*.3+n*length*.04,0,.22,.58,'#7a7f84','y',4);t.rotation.x=Math.PI+.5;t.scale.set(.45,1,1);}
+  }
+  if(H.mine){ // 第 118 輪：天空洞：方方正正的貨櫃式裝甲塊
+    for(const side of [-1,1])for(let n=0;n<5;n++){const z=-length*.32+n*length*.16;box(g,side*(radius+.1),.75,z,.35,.55,length*.13,'#4a4844');box(g,side*(radius+.28),.75,z,.04,.4,length*.11,dark);}
+    for(let n=0;n<3;n++)box(g,0,-2.0,-length*.25+n*length*.25,width*.5,.35,length*.18,'#4a4844');
+  }
+  if(H.dart){ // 第 118 輪：疾風快遞：船身更細長，尾部一組 V 形尾鰭＋水平尾翼、腹鰭
+    for(const side of [-1,1]){
+      const v=solid(g,side*.75,1.25,length*.4,.14,1.7,1.9,.35,metal);v.rotation.z=side*-.55;v.rotation.x=-.25;neon(g,side*1.05,1.75,length*.42,.04,.04,.9,cyan).rotation.z=side*-.55;
+      const h=solid(g,side*(radius+.45),-.35,length*.42,1.4,.12,1.5,.35,metal);h.rotation.y=side*.35;box(g,side*(radius+.95),-.32,length*.44,.5,.03,.06,cyan,true);
+    }
+    const vf=solid(g,0,-2.05,length*.38,.12,1.1,1.6,.3,metal);vf.rotation.x=.3;
+  }
+  if(H.wraith){ // 第 118 輪：幽翼重塑成魟魚：扁平的外披膜（兩側像魟魚的胸鰭）、細長尾鞭；可以再加裝魟魚翼（第 120 輪拿掉船頭兩片頭鰭）
+    const span=radius+3.3;
+    for(const side of [-1,1]){
+      const pts=[];for(let k=0;k<=12;k++){const t=k/12;pts.push([t*span,-length*.38+Math.pow(t,.8)*length*.34-Math.sin(t*Math.PI)*1.3]);}
+      for(let k=12;k>=0;k--){const t=k/12;pts.push([t*span*.96,length*.36-Math.pow(t,.7)*length*.36+Math.sin(t*Math.PI)*.9]);}
+      draw(g,geometry('manta'+side+length,()=>flatWing(pts.map(([x,z])=>[x*side,z]),.14)),'#34323f',0,-.22,0);
+      for(let n=0;n<4;n++){const t=.4+n*.15;neon(g,side*t*span,-.13,-length*.38+Math.pow(t,.8)*length*.34-Math.sin(t*Math.PI)*1.3+.4,.55,.03,.06,magenta).rotation.y=side*-.45;}
+      neon(g,side*(span*.62),-.13,length*.05,.05,.03,length*.4,magenta).rotation.y=side*.12;
+    }
+    tube(g,0,-.75,length*.5+2.6,.12,.015,4.6,'#2c2a36','z',6);neon(g,0,-.68,length*.5+1.2,.03,.03,1.6,magenta);
+    const sp=tube(g,0,-.6,length*.5+.6,0,.12,.6,'#4a4458','y',5);sp.rotation.x=-1.2; // 尾刺
   }
   if(H.rust)for(let n=0;n<8;n++)box(g,(n%2?1:-1)*radius*.7,.6+n%3*.15,-length*.35+n*length*.09,.3,.02,.3,'#6a3a2a');
   return {width,length,accentA,accentB};
@@ -245,11 +363,15 @@ function wing(g,id,H={width:4.6,length:13.6,accentA:cyan,accentB:red}){
       S('delta',[[0,-2.2],[3.4,1.6],[3.0,2.2],[0,2.4]],.16,'#3a4650',radius*side*.85,-.35,L*.08);
       neon(g,side*(radius+1.7),-.25,L*.12,.05,.04,2.6,A).rotation.y=side*.75;
       for(let n=0;n<3;n++)vents(g,side*(radius+.9),-.24,L*.02+n*.7,.5,.4,3,steel,'z');
-    }else if(id==='f_ray'){ // 魟魚翼：寬大的弧形翼、翼尖往下
-      const pts=[];for(let k=0;k<=10;k++){const t=k/10;pts.push([t*3.6,-2.4+Math.sin(t*Math.PI)*.5+t*2.6]);}for(let k=10;k>=0;k--){const t=k/10;pts.push([t*3.6,2.4-t*1.9]);}
-      const w=S('ray',pts,.18,'#2f3d48',radius*side*.8,-.4,L*.05);w.rotation.z=side*-.12;
-      for(let n=0;n<4;n++)neon(g,side*(radius+.6+n*.65),-.3-n*.08,L*.05+.2+n*.15,.05,.03,1.6-n*.3,n%2?A:B).rotation.z=side*-.12;
-      tube(g,side*(radius+3.9),-.85,L*.05+.9,.0,.12,.9,dark,'z',6);
+    }else if(id==='f_ray'){ // 魟魚翼（第 114 輪：面積加大；所有裝飾都放在翼面子群組裡，跟著翼一起下垂，不再浮空）
+      const wg=new T.Group();wg.position.set(side*radius*.78,-.4,L*.05);wg.rotation.z=side*-.12;g.add(wg);
+      const SPAN=5.2,th=.2,top=th/2+.04;
+      const fr=t=>-3.3+Math.sin(t*Math.PI)*.7+t*3.5, bk=t=>3.3-t*2.7; // 前緣（弧形）／後緣
+      const pts=[];for(let k=0;k<=12;k++){const t=k/12;pts.push([t*SPAN,fr(t)]);}for(let k=12;k>=0;k--){const t=k/12;pts.push([t*SPAN,bk(t)]);}
+      draw(wg,geometry('wgray'+side,()=>flatWing(pts.map(([px,pz])=>[px*side,pz]),th)),'#2f3d48',0,0,0);
+      for(let n=0;n<4;n++){const t=.12+n*.2,x=t*SPAN,z0=fr(t)+.35,z1=bk(t)-.3;neon(wg,side*x,top,(z0+z1)/2,.06,.03,Math.max(.3,(z1-z0)*.8),n%2?A:B);}
+      for(let n=0;n<3;n++){const t=.2+n*.25;box(wg,side*t*SPAN,top,fr(t)+.25,.5,.04,.1,steel);} // 前緣護條
+      const tt=.97;tube(wg,side*tt*SPAN,-.15,(fr(tt)+bk(tt))/2+.35,.02,.1,.9,dark,'z',6); // 翼尖的尾刺，貼在翼尖下緣
     }else if(id==='f_blade'||id==='f_wraith'){ // 赤刃／幽翼：兩側往後掠的刀翼
       const wr=id==='f_wraith';
       const w=solid(g,side*(radius+1.1),.1,L*.05,wr?2.6:1.6,.12,L*.45,.15,wr?'#3a3646':'#5a5e62');w.rotation.y=side*(wr?.35:.18);
@@ -286,17 +408,20 @@ function bow(g,id){
   const k=['w_blunt','w_spike','w_drill'].indexOf(id);
   if(k>=0||id==='w_core')solid(g,0,-0.01,0.22,1.93,0.62,1.05,0.67,dark);
   if(k>=0||id==='w_core')for(const s of [-1,1])vents(g,s*.62,.25,.3,.2,.5,3,metal,'z');
-  if(k===0){
-    chamfer(g,0,0.29,-0.5,1.35,0.83,1.56,'#4b4a46',.25);
-    plate(g,0,.72,-.45,1.05,.08,1.2,metal,'#5a5852');
-    chamfer(g,0,-0.1,-1.18,0.78,0.47,0.87,steel,.3);
-    chamfer(g,0,-.12,-1.68,.5,.3,.25,dark,.3);
-    for(const s of [-1,1]){
-      const horn=torus(g,s*0.53,0.59,-0.42,0.48,0.13,'#8a7f6c',s*0.38);horn.rotation.z=s*0.4;
-      neon(g,s*0.32,0.29,-1.02,0.22,0.1,0.14,red);
-      tube(g,s*.48,0,-.6,.05,.05,.9,bolt,'z',6);tube(g,s*.48,0,-.2,.09,.09,.3,dark,'z',6);
-      box(g,s*.69,.3,-.5,.05,.4,1.1,hazard()).userData.keep=true;
+  if(k===0){ // 第 121 輪：鈍頭船首改成衝撞用的白骨羊頭：厚重的額骨、往兩側捲的大羊角
+    const W='#ece7da',W2='#d6cfbd',hole='#1a1512',HN='#cfc5ad';
+    const cr=draw(g,geometry('ramc',()=>new T.IcosahedronGeometry(.62,1)),W,0,.42,-.5);cr.scale.set(1.05,.9,1.05);
+    const fore=solid(g,0,.4,-1.0,.9,.72,.55,.7,W2); // 衝撞用的厚額板
+    const sn=solid(g,0,.12,-1.45,.5,.42,.95,.5,W);sn.rotation.x=.12;
+    for(let n=0;n<3;n++)box(g,0,.62-n*.18,-1.27,.7-n*.08,.05,.08,'#c4bba5');
+    for(const s2 of [-1,1]){
+      draw(g,geometry('ramsock',()=>new T.SphereGeometry(.15,8,6)),hole,s2*.42,.5,-.78).scale.set(.8,1,1.1);
+      draw(g,geometry('ramnos',()=>new T.SphereGeometry(.06,6,4)),hole,s2*.1,.1,-1.92);
+      const pts=[];for(let q=0;q<=20;q++){const t=q/20,a=t*Math.PI*1.65,R=.62-.34*t;pts.push([s2*(.45+t*.55),.75+Math.sin(a)*R,-.45+Math.cos(a)*R*-.1-(1-Math.cos(a))*R*.9+.2]);}
+      horn(g,pts,.26,.05,HN,30); // 捲起來的大羊角
+      for(let n=0;n<3;n++)tube(g,s2*.2,-.06,-1.7+n*.16,.0,.04,.16,'#fffaf0','y',4).rotation.x=Math.PI;
     }
+    const jaw=solid(g,0,-.2,-1.3,.46,.14,1.0,.5,W2);jaw.rotation.x=-.1;
   }else if(k===1||id==='w_core'){
     solid(g,0,0.06,-0.93,1.57,0.53,2.47,0.035,steel);
     solid(g,0,0.06,-1.25,.5,.25,2.2,.02,'#7d868f');
@@ -350,34 +475,48 @@ function bow(g,id){
     for(const s2 of [-1,1]){
       draw(g,geometry('deye',()=>new T.SphereGeometry(.15,8,6)),hole,s2*.32,.45,-.62).scale.set(.8,1,1.1);
       draw(g,geometry('dnos2',()=>new T.SphereGeometry(.05,6,4)),hole,s2*.08,.06,-1.74);
-      // 鹿角：主幹往上往後，三根分岔
-      const base=[s2*.25,.82,-.42], pts=[base,[s2*.55,1.35,-.3],[s2*.85,1.85,.0],[s2*1.0,2.3,.35]];
-      pipe(g,pts,.07,W2,0);
-      for(const [k,len,dir] of [[1,.55,-1],[2,.5,1],[2,.45,-1]]){const p=pts[k];pipe(g,[p,[p[0]+s2*(dir>0?.35:.05),p[1]+len*.7,p[2]+dir*-.3],[p[0]+s2*(dir>0?.5:0),p[1]+len,p[2]+dir*-.35]],.045,W2,0);}
-      torus(g,s2*.27,.86,-.42,.1,.04,W2).rotation.x=Math.PI/2;
+      // 鹿角（第 118 輪：主幹稍微往前伸，分岔從 3 根加到 7 根，頂端再開叉）
+      const base=[s2*.25,.82,-.5], pts=[base,[s2*.5,1.3,-.68],[s2*.8,1.8,-.8],[s2*.98,2.25,-.72],[s2*1.08,2.62,-.55]];
+      pipe(g,pts,.07,W2,0);const cv=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)));
+      for(const [u,len,dx,dy,dz,r] of [[.1,.5,.1,.25,-1,.045],[.28,.5,.35,.9,-.55,.045],[.44,.55,-.25,1,-.45,.045],[.6,.5,.55,.9,-.35,.04],[.74,.46,-.3,1,-.25,.04],[.87,.4,.45,.85,.1,.035],[1,.36,-.1,1,.25,.035]]){
+        const p=cv.getPoint(u),n=Math.hypot(dx,dy,dz),e=[p.x+s2*dx/n*len,p.y+dy/n*len,p.z+dz/n*len];
+        pipe(g,[[p.x,p.y,p.z],[p.x+s2*dx/n*len*.45,p.y+dy/n*len*.6,p.z+dz/n*len*.4],e],r,W2,0);
+        if(u>.5&&u<.9)pipe(g,[[(p.x+e[0])/2,(p.y+e[1])/2+.08,(p.z+e[2])/2],[e[0]+s2*.12,e[1]+.12,e[2]-.12]],.028,W2,0); // 上半段的分岔再開一次叉
+      }
+      torus(g,s2*.27,.86,-.5,.1,.04,W2).rotation.x=Math.PI/2;
     }
     for(let n=0;n<3;n++)box(g,0,.32-n*.06,-1.6+n*.1,.2-n*.04,.05,.05,W2);
-    }else if(id==='w_field'){ // 三角龍船首：白頭骨、大頸盾、兩支長眉角＋鼻角、鸚鵡嘴
-    chevron(g);const W='#ece7da',W2='#d8d0bc',hole='#1a1512';
-    const frill=draw(g,geometry('frill',()=>new T.CylinderGeometry(1.15,1.15,.12,18,1,false,-Math.PI*.75,Math.PI*1.5)),W2,0,.7,-.15);frill.rotation.x=Math.PI/2-.55;
-    for(let n=0;n<11;n++){const a=-Math.PI*.7+n/10*Math.PI*1.4;const sp=tube(g,Math.sin(a)*1.18,.7+Math.cos(a)*1.18*Math.cos(.55),-.15+Math.cos(a)*1.18*Math.sin(.55)*.6,.0,.09,.24,W,'y',5);sp.rotation.z=-a;}
-    for(const s2 of [-1,1]){draw(g,geometry('fhole',()=>new T.SphereGeometry(.2,8,6)),hole,s2*.5,.95,-.06).scale.set(1,1,.3);}
-    const head=draw(g,geometry('trih',()=>new T.IcosahedronGeometry(.55,1)),W,0,.35,-.7);head.scale.set(.95,.9,1.25);
-    const sn=solid(g,0,.12,-1.35,.5,.5,.9,.45,W);
-    const beak=tube(g,0,-.05,-1.85,.0,.2,.42,W2,'z',6);beak.rotation.x=-Math.PI/2-.5;
-    const nh=tube(g,0,.48,-1.45,.0,.1,.45,'#fffaf0','y',6);nh.rotation.x=-.35;
+    }else if(id==='w_field'){ // 第 121 輪：原本三角龍，改成牛頭骨：長臉、深眼窩、兩支往外再往前彎的牛角
+    chevron(g);const W='#ece7da',W2='#d8d0bc',hole='#1a1512',HN='#e9dfc6';
+    const cr=draw(g,geometry('bullc',()=>new T.IcosahedronGeometry(.6,1)),W,0,.45,-.4);cr.scale.set(1.1,.8,.9);
+    const face=solid(g,0,.25,-1.1,.78,.62,1.2,.55,W);face.rotation.x=.08;
+    solid(g,0,.08,-1.75,.48,.36,.4,.6,W2);
+    box(g,0,.62,-.75,.95,.16,.3,W2); // 額頭橫骨（牛角根）
     for(const s2 of [-1,1]){
-      draw(g,geometry('tsock',()=>new T.SphereGeometry(.13,8,6)),hole,s2*.33,.55,-.95);
-      const horn=tube(g,s2*.3,.95,-1.25,.0,.12,1.5,'#fffaf0','y',7);horn.rotation.x=-1.05;horn.rotation.z=-s2*.12;
-      const ch=tube(g,s2*.52,-.05,-.75,.0,.08,.35,W2,'y',5);ch.rotation.z=s2*2.4;
+      draw(g,geometry('bsock',()=>new T.SphereGeometry(.17,8,6)),hole,s2*.36,.45,-.88).scale.set(.85,1,1.1);
+      draw(g,geometry('bnos',()=>new T.SphereGeometry(.07,6,4)),hole,s2*.1,.12,-1.95).scale.set(1,1.3,1);
+      const cheek=solid(g,s2*.36,.05,-1.15,.14,.3,.9,.6,W2);cheek.rotation.y=s2*.12;
+      horn(g,[[s2*.45,.66,-.72],[s2*.85,.74,-.78],[s2*1.12,.86,-1.12],[s2*1.12,.98,-1.6],[s2*.92,1.1,-2.1]],.17,.025,HN,26); // 往外、再往前的牛角
     }
-    }else if(id==='w_athena'){ // 雅典娜：有翅膀的女神像、往前伸的劍
-    chevron(g);
-    solid(g,0,.1,-.6,.45,.9,.4,.6,'#c9c6c0');draw(g,geometry('ahead',()=>new T.SphereGeometry(.18,8,6)),'#d6d3cd',0,.7,-.65);
-    for(const s of [-1,1])for(let n=0;n<4;n++){const f=solid(g,s*(.3+n*.2),.5+n*.15,-.3+n*.08,.14,.05,1.0-n*.1,.25,'#d6d3cd');f.rotation.y=s*(1.1+n*.1);f.rotation.z=s*.6;}
-    const arm=tube(g,.15,.55,-1.0,.04,.05,.6,'#c9c6c0','z',5);
-    tube(g,.15,.55,-1.75,.0,.04,1.0,'#dfe6ee','z',4);box(g,.15,.55,-1.28,.22,.04,.04,brass);
-    neon(g,0,-.1,-.45,.3,.04,.04,red);
+    for(let n=0;n<4;n++)box(g,0,.48-n*.08,-1.5+n*.12,.3-n*.05,.04,.05,W2);
+    }else if(id==='w_athena'){ // 第 122 輪：老鷹頭改成火龍頭骨：白骨、紅眼、往後掠的大角＋頭冠骨刺，嘴裡、鼻孔、骨縫透出火光
+    chevron(g);const W='#ece4d4',W2='#d4c9b2',hole='#1a1210',F='#ff5a1a',F2='#ffb020';
+    const cr=draw(g,geometry('fdc',()=>new T.IcosahedronGeometry(.6,1)),W,0,.4,-.42);cr.scale.set(1.05,.85,1.2);
+    const sn=solid(g,0,.22,-1.3,.58,.4,1.25,.42,W);
+    solid(g,0,.42,-.95,.46,.12,.85,.5,W2);
+    for(let n=0;n<6;n++){const sp=tube(g,0,.86-n*.02,-.75+n*.24,.0,.09-n*.008,.42-n*.03,W2,'y',5);sp.rotation.x=.55;} // 頭頂一排骨刺
+    for(const s2 of [-1,1]){
+      draw(g,geometry('fdsock',()=>new T.SphereGeometry(.19,8,6)),hole,s2*.33,.46,-.8).scale.set(1,.75,1.25);
+      draw(g,geometry('fdeye',()=>new T.SphereGeometry(.13,8,6)),'#ff1a1a',s2*.36,.46,-1.02,true); // 紅眼
+      const brow=solid(g,s2*.36,.66,-.82,.34,.1,.5,.5,W2);brow.rotation.z=s2*.35;
+      horn(g,[[s2*.38,.66,-.42],[s2*.62,.95,-.1],[s2*.8,1.15,.35],[s2*.85,1.2,.8]],.15,.02,'#f4ecd8',22); // 主角往後掠
+      horn(g,[[s2*.5,.4,-.3],[s2*.85,.45,-.05],[s2*1.05,.5,.3]],.09,.015,W2,16); // 臉頰旁的副角
+      draw(g,geometry('fdnos',()=>new T.SphereGeometry(.07,6,4)),F,s2*.13,.36,-1.9,true); // 冒火的鼻孔
+      for(let n=0;n<5;n++){tube(g,s2*.25,.0,-1.85+n*.2,.0,.05,.22,'#fffaf0','y',4).rotation.x=Math.PI;tube(g,s2*.23,-.32,-1.75+n*.2,.0,.045,.2,'#fffaf0','y',4);}
+      neon(g,s2*.42,.2,-.55,.03,.25,.04,F); // 骨縫裡的火光
+    }
+    const jaw=solid(g,0,-.4,-1.2,.55,.16,1.3,.5,W2);jaw.rotation.x=-.18;
+    box(g,0,-.16,-1.3,.4,.12,1.0,F,true);box(g,0,-.16,-1.7,.22,.08,.35,F2,true); // 嘴裡的火
   }else if(id==='w_shield'){ // 風箏盾：上圓下尖的長盾、紅底、交叉雙劍、金屬框
     chevron(g);
     const kite=(w,h)=>{const sh=new T.Shape();sh.moveTo(0,-h);sh.quadraticCurveTo(w*.95,-h*.25,w,h*.45);sh.quadraticCurveTo(w,h*.95,0,h);sh.quadraticCurveTo(-w,h*.95,-w,h*.45);sh.quadraticCurveTo(-w*.95,-h*.25,0,-h);return sh;};
@@ -810,8 +949,31 @@ export function buildShip(equipment,look={}){
   return {model,mounts,eyes,jets:engines.userData.jets,disposePaint:()=>{for(const m of paintMaterials.values())m.dispose();for(const g of geos)g.dispose();}};
 }
 // ── 加班列印的無人艇（參考星際快遞的無人機：深色稜角機身、青色噴口、轉管機砲／盾板）──────────
-export const DRONE_COLOR={atk:red,def:'#ffd23f',sup:'#7cff6a',turbo:cyan,melee:magenta};
-export function buildDrone(kind){
+export const DRONE_COLOR={atk:red,def:'#ffd23f',sup:'#7cff6a',turbo:cyan,melee:magenta,shark:'#6fa8ff',jelly:'#ff8ad8'};
+function seaPal(kind,color){ // 第 120 輪：海綿與海星 召喚的小鯨鯊、水母（不是機械，另外造型）
+  merged.length=0;const g=new T.Group();
+  if(kind==='shark'){
+    const body=draw(g,geometry('wsBody',()=>{const e=new T.SphereGeometry(1,14,10);e.scale(.62,.48,1.7);return e;}),'#36557a',0,0,0);
+    draw(g,geometry('wsBelly',()=>{const e=new T.SphereGeometry(1,12,8);e.scale(.52,.3,1.5);return e;}),'#d9e3ea',0,-.2,.05);
+    draw(g,geometry('wsHead',()=>{const e=new T.SphereGeometry(1,14,8);e.scale(.72,.3,.55);return e;}),'#36557a',0,-.08,-1.3); // 鯨鯊扁平寬嘴
+    box(g,0,-.2,-1.72,.9,.06,.05,'#1a2433');
+    for(let n=0;n<30;n++){const a=(n%6-2.5)*.38,z=-1.2+Math.floor(n/6)*.58,k=Math.sqrt(Math.max(0,1-(z/1.7)**2));box(g,Math.sin(a)*.64*k,Math.cos(a)*.5*k,z,.12,.12,.12,'#eef4fa');} // 白色斑點
+    for(const sd of [-1,1]){const f=draw(g,geometry('wsFin'+sd,()=>flatWing([[0,0],[1.1*sd,.55],[1.0*sd,.85],[0,.6]],.06)),'#2d4766',sd*.45,-.2,-.4);f.rotation.z=sd*-.25;
+      box(g,sd*.35,.08,-1.45,.08,.08,.04,'#0b0f14');}
+    const tail=draw(g,geometry('wsTail',()=>flatWing([[0,0],[.9,1.3],[.2,.8],[-.6,1.4]],.06)),'#2d4766',0,0,1.6);tail.rotation.z=Math.PI/2; // 直立尾鰭
+    const dor=draw(g,geometry('wsDor',()=>flatWing([[0,0],[.75,.5],[0,.9]],.06)),'#2d4766',0,.42,.1);dor.rotation.z=Math.PI/2;
+  }else{ // 水母：發光的半球傘＋垂下的觸手
+    const C=color||'#ff8ad8',mix=(c,k)=>'#'+new T.Color(c).lerp(new T.Color('#ffffff'),k).getHexString(); // 第 122 輪：水母可以換顏色
+    draw(g,geometry('jfBell',()=>new T.SphereGeometry(.85,16,10,0,Math.PI*2,0,Math.PI/2)),C,0,.2,0,true);
+    torus(g,0,.2,0,.85,.06,mix(C,.6)).rotation.x=Math.PI/2;
+    draw(g,geometry('jfCore',()=>new T.SphereGeometry(.38,10,8)),mix(C,.85),0,.45,0,true);
+    for(let n=0;n<8;n++){const a=n/8*Math.PI*2,r=.55;for(let k=0;k<4;k++){const t=tube(g,Math.cos(a)*(r-k*.06),-.1-k*.38,Math.sin(a)*(r-k*.06),.05,.035,.42,mix(C,.45),'y',5);t.rotation.z=Math.sin(k+n)*.25;}}
+    for(let n=0;n<4;n++){const a=n/4*Math.PI*2+.4;tube(g,Math.cos(a)*.18,-.5,Math.sin(a)*.18,.1,.04,1.2,C,'y',6,true);}
+  }
+  mergeStatic(g);return g;
+}
+export function buildDrone(kind,color){
+  if(kind==='shark'||kind==='jelly')return seaPal(kind,color);
   merged.length=0;const g=new T.Group(),c=DRONE_COLOR[kind]||cyan;
   chamfer(g,0,0,0,.9,.5,1.5,'#2b3038',.3);
   chamfer(g,0,.28,.15,.6,.18,.9,'#3a4048',.3);

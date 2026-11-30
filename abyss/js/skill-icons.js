@@ -5,6 +5,7 @@ const trees={
   c:{accent:'#ef795f',light:'#ffe0b2',shadow:'#642d29'},
   g:{accent:'#cf737c',light:'#ffd0bc',shadow:'#542332'},
   w:{accent:'#65c6c7',light:'#d0fff0',shadow:'#16424b'},
+  s:{accent:'#f6a3c8',light:'#ffe6f2',shadow:'#5a2347'}, // 第 124 輪：海綿與海星（GPT 那批之後才加的體系，照同樣風格補畫）
 };
 
 // Each glyph is a compact original SVG drawing. The shared shield frame gives the
@@ -60,6 +61,16 @@ const glyphs={
   w8:'<path d="M17 18h30v29H17z"/><path d="M23 12h18v6M23 26h18m-18 7h11m-11 7h15"/><path d="m36 31 4 4-4 4m-7-8v8"/>',
   w9:'<path d="M16 37h32l-5 10H21l-5-10Z"/><path d="M21 37V22l11-8 11 8v15M27 24h10v13"/><path d="M12 50h40M25 47v4m14-4v4"/>',
   w10:'<path d="M32 10 48 17v15c0 10-7 17-16 22-9-5-16-12-16-22V17l16-7Z"/><path d="M22 29c5-8 15-8 20 0-5 8-15 8-20 0Zm10-7v14"/><path d="M26 42h12m-6-5v10"/>',
+  s1:'<path d="M20 34c0-9 5-16 12-16s12 7 12 16"/><path d="M20 34c-3 4-4 9-1 12m7-12c-1 5 0 9 2 12m8-12c1 5 0 9-2 12m8-12c3 4 4 9 1 12"/><path d="m25 25 4 4m0-4-4 4m10-4 4 4m0-4-4 4"/><path d="M27 34c3-2 7-2 10 0"/>',
+  s2:'<path d="M20 36c0-9 5-15 12-15s12 6 12 15"/><path d="M20 36c-3 4-3 8 0 11m7-11v11m10-11v11m7-11c3 4 3 8 0 11"/><circle cx="27" cy="29" r="1.6" fill="currentColor"/><circle cx="37" cy="29" r="1.6" fill="currentColor"/><path d="M29 11a5 5 0 1 1 6 6v2h-4v-2a5 5 0 0 1-2-6Z"/><path d="M45 15l3-2m-32 2-3-2"/>',
+  s3:'<path d="M18 32c0-10 6-17 14-17s14 7 14 17"/><path d="M18 32c-4 6-6 11-2 16m8-16c-2 7-1 12 3 16m10-16c2 7 1 12-3 16m11-16c4 6 6 11 2 16"/><circle cx="26" cy="26" r="2.4" fill="currentColor"/><circle cx="38" cy="26" r="2.4" fill="currentColor"/>',
+  s4:'<path d="M19 30c0-7 6-11 13-11s13 4 13 11Z"/><path d="M18 34h28M19 38h26M20 42c0 3 3 5 12 5s12-2 12-5Z"/><path d="M14 22c-4-3-3-8 1-10m-1 10 5-1m31 1c4-3 3-8-1-10m1 10-5-1"/><path d="M27 24h1m5-2h1m4 3h1"/>',
+  s5:'<path d="m32 14 7 12h-5"/><path d="M39 26 33 17l-6 10"/><path d="M47 39H33l3 5"/><path d="m33 39 3-6m-14 6-7-12 5-3"/><path d="m15 27 6 10h8"/><path d="M47 39 41 29"/>',
+  s6:'<path d="M12 34c8-8 22-10 36-4l6-6-1 10 1 10-6-5c-12 6-26 4-36-5Z"/><path d="M30 26l3-9 5 10"/><circle cx="21" cy="33" r="1.4" fill="currentColor"/><path d="M28 36h1m4-3h1m4 4h1m-9 1h1"/>',
+  s7:'<path d="M18 30c0-9 6-15 14-15s14 6 14 15c-4 2-9 3-14 3s-10-1-14-3Z"/><path d="M22 33c-2 5 2 8 0 14m6-13c-1 6 2 9 0 15m8-15c1 6-2 9 0 15m6-14c2 5-2 8 0 14"/><path d="M25 24c2-3 5-4 8-4" opacity=".7"/>',
+  s8:'<circle cx="28" cy="31" r="14"/><path d="M22 34c0-6 3-9 7-9s6 3 6 7-3 7-7 7"/><path d="M26 28l-2-4 4 2m5-2 2-3 1 4"/><circle cx="30" cy="30" r="1.2" fill="currentColor"/><path d="M42 36c7-2 10-10 6-16-3-4-8-2-7 3"/><path d="M20 22c2-2 4-3 6-3" opacity=".6"/>',
+  s9:'<path d="M32 26c-8 0-12 6-12 13s5 11 12 11 12-4 12-11-4-13-12-13Z"/><path d="m24 32 16 13m0-13L24 45m4-15 12 10m-16 0 12-10"/><path d="M32 26c-3-5-8-8-12-8 4 1 7 4 8 8m4 0c3-6 8-9 12-9-4 2-7 5-8 9m-4 0v-14"/>',
+  s10:'<path d="M14 36c7-1 12-4 16-10 3-4 7-6 11-5l5-3-1 5c2 3 2 7-1 11-4 6-12 9-22 8l-6 4 2-6Z"/><path d="M30 26c-3-5-9-8-15-7 3 4 8 7 14 8"/><path d="M45 21h4"/><circle cx="41" cy="24" r="1.2" fill="currentColor"/><path d="M47 36c3 1 5 3 6 6m-8-3c2 2 3 4 3 7"/>',
 };
 
 let serial=0;

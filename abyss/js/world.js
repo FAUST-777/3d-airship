@@ -45,9 +45,11 @@ export function sectorContent(x,z){
     const [id,hp,reward,damage]=kinds[Math.floor(rand()*kinds.length)], a=index/count*Math.PI*2+rand();
     return [id,cx+Math.cos(a)*(20+rand()*10),cz+Math.sin(a)*(18+rand()*10),hp,reward,damage];
   });
+  // 第 115 輪：亞特蘭提斯防禦砲台（架在小島上、不會動、射程有限）
+  if(islands.length&&rand()<.55){const I=islands[0],n=I.r>14&&rand()<.5?2:1;for(let k=0;k<n;k++){const a=rand()*Math.PI*2,rr=I.r*.45;enemies.push(['turret',I.x+Math.cos(a)*rr,I.z+Math.sin(a)*rr,1500,1500,16,I.y]);}}
   return {islands,enemies};
 }
-function floatingIsland(spec, streams, sway) {
+function floatingIsland(spec, streams, sway) { // 浮空國度：長草的浮空島（樹、河、瀑布）
   const g = new T.Group();
   g.position.set(spec.x, spec.y, spec.z);
   const rand = random(spec.seed), {r, depth} = spec, segments = 18;
@@ -62,9 +64,8 @@ function floatingIsland(spec, streams, sway) {
   }
   rings.push(shape.map(() => point(-r * 0.08, -depth, r * 0.06)));
   const positions = [], colors = [];
-  // 深淵版：頂面是深色海床砂，側面是帶紫的玄武岩
-  const grass = [0x80b879,0x92c982,0xa4d28f,0x78ad78];
-  const rock = [[0x9e8263,0x8c765d,0xb19671],[0x806d61,0x927d67,0x74675f],[0x6d6461,0x80766c,0x615b59],[0x54565b,0x655e5b,0x4d5256],[0x3a454d,0x48545b]];
+  const grass = [0x718c4c,0x557b49,0x648950,0x8b9958];
+  const rock = [[0x848054,0x827650,0x675e45],[0x8b674b,0x79573e,0x987555],[0x645248,0x785e4c,0x977750],[0x5d4a43,0x735442,0x8d674f],[0x554340,0x745748]];
   function tri(a,b,c,palette) {
     positions.push(...a.toArray(),...b.toArray(),...c.toArray());
     const color = new T.Color(palette[Math.floor(rand()*palette.length)]);
@@ -95,7 +96,7 @@ function floatingIsland(spec, streams, sway) {
   }
   const bed=new T.BufferGeometry();
   bed.setAttribute('position',new T.Float32BufferAttribute(riverVertices,3));bed.setIndex(riverIndices);bed.computeVertexNormals();
-  mesh(g,bed,new T.MeshBasicMaterial({color:0x75cde0,transparent:true,opacity:.56,side:T.DoubleSide})); // 空島上的淺藍溪流
+  mesh(g,bed,new T.MeshPhongMaterial({color:0x55c9e5,shininess:38,emissive:0x123650,side:T.DoubleSide}));
   const height = depth+9, width = r*0.16;
   const fall = new T.BufferGeometry();
   fall.setAttribute('position',new T.Float32BufferAttribute([
@@ -110,65 +111,58 @@ function floatingIsland(spec, streams, sway) {
     vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`uniform float clock; varying vec2 vUv;
     void main(){
-      // 深淵版：往上冒的氣泡柱
-      float b = step(.86, fract(sin(floor(vUv.x*14.)*91.7)*43758.)*.4 + fract(vUv.y*9. - clock*.9 + floor(vUv.x*14.)*.37));
-      float threads = sin(vUv.x*40.+sin(vUv.y*30.-clock*5.)*.8)*.12;
-      float edge=smoothstep(0.,.2,vUv.x)*smoothstep(0.,.2,1.-vUv.x);
-      gl_FragColor=vec4(vec3(.45,.95,1.)+threads+b*.5,edge*(.16+b*.55+threads*.4)*smoothstep(0.,.25,vUv.y));
+      float threads = sin(vUv.x*33.+sin(vUv.y*68.+clock*8.)*.56)*.15 + sin(vUv.y*57.+clock*11.+vUv.x*6.)*.1;
+      float edge=smoothstep(0.,.16,vUv.x)*smoothstep(0.,.16,1.-vUv.x);
+      gl_FragColor=vec4(vec3(.56,.86,.96)+threads,edge*smoothstep(0.,.4,vUv.y)*(.79+threads));
       #include <colorspace_fragment>
     }`
   });
   mesh(g,fall,fallMaterial);
   streams.push(fallMaterial);
-  const foam = mesh(g,new T.SphereGeometry(width*0.47,12,7),new T.MeshBasicMaterial({color:0x7ff9ff,transparent:true,opacity:0.5}),r*1.01,0.49,0);
+  const foam = mesh(g,new T.SphereGeometry(width*0.47,12,7),new T.MeshBasicMaterial({color:0xc6f6ff,transparent:true,opacity:0.55}),r*1.01,0.49,0);
   foam.scale.set(0.72,0.25,1.16);
 
-  // 深淵版：海帶林＋發光珊瑚＋帶螢光斑點的岩塊
-  const kelp=[lit('#2f5a3a'),lit('#3e6e45'),lit('#24493a')], stem=new T.ConeGeometry(.35,1,5);
-  for (let i=0;i<26;i++) {
-    const x=(rand()*2-1)*r*0.8, z=(rand()*2-1)*r*0.8;
-    if (Math.hypot(x,z)>r*0.8 || Math.abs(z)<r*0.22) continue;
-    const h=3+rand()*6, k=new T.Group(); k.position.set(x,0.3,z); g.add(k);
-    for (let j=0;j<4;j++) { const seg=mesh(k,stem,kelp[j%3],Math.sin(j*1.7)*0.25,h*(j*.24+.12),Math.cos(j*1.3)*0.25); seg.scale.set(.6-j*.1,h*.3,.6-j*.1); seg.rotation.z=(rand()-.5)*.3; }
-    k.userData.sway=rand()*6; sway.push(k);
+  const trunk = lit('#584936'), leaves = [lit('#38645a'),lit('#547857'),lit('#729263')];
+  const wood = new T.CylinderGeometry(0.13,0.22,1,6);
+  const crown = new T.ConeGeometry(1,1,7);
+  for (let i=0;i<24;i++) {
+    const x=(rand()*2-1)*r*0.79, z=(rand()*2-1)*r*0.79;
+    if (Math.hypot(x,z)>r*0.79 || Math.abs(z)<r*0.26) continue;
+    const size=1.5+rand()*3.2;
+    mesh(g,wood,trunk,x,size*0.25,z).scale.y=size*0.55;
+    for (let j=0;j<3;j++) mesh(g,crown,leaves[j],x,size*(0.48+j*0.23),z).scale.set(size*(0.43-j*0.095),size*0.51,size*(0.43-j*0.095));
   }
-  const coralCols=[0xff4fd8,0x2fe6ff,0xffb347,0xb57bff], twig=new T.CylinderGeometry(.06,.12,1,5), tip=new T.SphereGeometry(.16,6,4);
-  for (let i=0;i<14;i++) {
-    const a=rand()*Math.PI*2, d=r*(0.3+rand()*0.55), col=coralCols[Math.floor(rand()*coralCols.length)];
-    const c=new T.Group(); c.position.set(Math.cos(a)*d,0.3,Math.sin(a)*d); g.add(c);
-    const body=lit('#3a2c3c'), glow=new T.MeshBasicMaterial({color:col});
-    for (let j=0;j<5;j++) { const len=.8+rand()*1.4, br=mesh(c,twig,body,0,len/2,0); br.scale.y=len; br.rotation.set((rand()-.5)*1.2,0,(rand()-.5)*1.2); br.position.set(Math.sin(br.rotation.z)*-len/2,Math.cos(br.rotation.x)*len/2,Math.sin(br.rotation.x)*len/2); mesh(c,tip,glow,br.position.x*2,br.position.y*2,br.position.z*2); }
-  }
-  const boulder = new T.DodecahedronGeometry(1,0), spot=new T.SphereGeometry(.09,5,4), spotM=new T.MeshBasicMaterial({color:0x4dffd2});
+  const boulder = new T.DodecahedronGeometry(1,0);
   for (let i=0;i<9;i++) {
     const a=rand()*Math.PI*2, d=r*(0.47+rand()*0.35);
-    const stone = mesh(g,boulder,lit(i%2?'#2c3240':'#353a4a'),Math.cos(a)*d,0.55,Math.sin(a)*d);
+    const stone = mesh(g,boulder,lit(i%2?'#929287':'#a8a794'),Math.cos(a)*d,0.55,Math.sin(a)*d);
     stone.scale.set(0.7+rand()*1.5,0.5+rand()*1.3,0.8+rand()*1.5);
     stone.rotation.y=rand()*6;
-    for (let j=0;j<3;j++) mesh(g,spot,spotM,stone.position.x+(rand()-.5)*1.4,0.6+rand()*1.2,stone.position.z+(rand()-.5)*1.4);
   }
   return g;
 }
 export function createWorld(scene) {
-  // 深淵版：深藍海水、海底光紋、浮游生物霧、從上方灑下的光柱、海雪
-  const skyColor=new T.Color('#a8d8ee');
+  const skyColor=new T.Color('#a7cede');
   scene.background = skyColor;
-  scene.fog = new T.FogExp2('#c8e8f1',0.0034);
-  scene.add(new T.HemisphereLight(0xf4fbff,0x6a6a58,1.85));
-  const sun = new T.DirectionalLight(0xfff2d5,2.25);
-  sun.position.set(-60,140,40);
+  scene.fog = new T.FogExp2('#abcfe0',0.0055);
+  scene.add(new T.HemisphereLight(0xe9f9ff,0xa78868,2.05));
+  const sun = new T.DirectionalLight(0xffedc8,2.5);
+  sun.position.set(-80,120,50);
   scene.add(sun);
-  const warm = new T.DirectionalLight(0xffd5a4,0.7); warm.position.set(70,40,-90); scene.add(warm);
+  const loader=new T.TextureLoader();
+  const earth=loader.load('assets/earth.jpg');
+  earth.colorSpace=T.SRGBColorSpace;
+  earth.anisotropy=4;
   const surface=new T.ShaderMaterial({
-    uniforms:{sky:{value:skyColor},clock:{value:0}},
-    vertexShader:`varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:`uniform vec3 sky; uniform float clock; varying vec3 wp;
-      float c(vec2 p){ p+=vec2(sin(p.y*.7+clock*.6),cos(p.x*.6-clock*.5))*1.3; return pow(abs(sin(p.x)*sin(p.y)),.25); }
+    uniforms:{photo:{value:earth},sky:{value:skyColor},clock:{value:0}},
+    vertexShader:`varying vec2 vUv; varying vec3 wp;
+      void main(){vUv=uv;wp=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+    fragmentShader:`uniform sampler2D photo; uniform vec3 sky; varying vec2 vUv; varying vec3 wp;
       void main(){
-        vec2 p=wp.xz*.045; float k=1.-c(p)*.6-c(p*1.7+3.)*.4;
-        vec3 sand=vec3(.69,.82,.78)+vec3(.15,.13,.09)*pow(max(k,0.),3.);
-        float haze=smoothstep(260.,900.,length(cameraPosition.xz-wp.xz));
-        gl_FragColor=vec4(mix(sand,sky,haze),1.);
+        vec3 land=texture2D(photo,vUv*vec2(.32,.53)+vec2(.34,.22)).rgb;
+        float haze=smoothstep(390.,1120.,length(cameraPosition.xz-wp.xz));
+        gl_FragColor=vec4(mix(land*vec3(.82,.94,1.),sky,haze),1.);
         #include <colorspace_fragment>
       }`
   });
@@ -179,22 +173,23 @@ export function createWorld(scene) {
     vertexShader:'varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}',
     fragmentShader:`varying vec3 wp;uniform vec3 sky;void main(){
      float d=length(cameraPosition.xz-wp.xz);
-     float haze=smoothstep(40.,520.,d);
-     float wave=sin(wp.x*.018+sin(wp.z*.018)*2.)*sin(wp.z*.04-wp.x*.009)*.04;
-     gl_FragColor=vec4(sky*1.15+vec3(0.,.03,.04),mix(.22+wave,1.,haze));
+     float haze=smoothstep(30.,520.,d);
+     float wave=sin(wp.x*.018+sin(wp.z*.018)*2.)*sin(wp.z*.04-wp.x*.009)*.027;
+     gl_FragColor=vec4(sky,mix(.28+wave,1.,haze));
      #include <colorspace_fragment>
     }`
   });
   const air=mesh(scene,new T.PlaneGeometry(2400,2400),airMaterial,0,-8,0);
   air.rotation.x=-Math.PI/2;
   air.renderOrder=2;
+  // 陽光光柱（很淡）＋飄過去的雲霧
   const rays=new T.Group(); scene.add(rays);
-  const rayMat=new T.MeshBasicMaterial({color:0x9fe8ff,transparent:true,opacity:.05,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
-  for(let i=0;i<9;i++){ const m=mesh(rays,new T.CylinderGeometry(2+i%3,7+i%4*2,120,10,1,true),rayMat,(i*37%90)-45,30,(i*53%90)-45); m.rotation.z=.25; m.rotation.x=-.1; }
-  const snowN=1600, snowP=new Float32Array(snowN*3);
+  const rayMat=new T.MeshBasicMaterial({color:0xfff4d6,transparent:true,opacity:.035,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
+  for(let i=0;i<7;i++){ const m=mesh(rays,new T.CylinderGeometry(2+i%3,7+i%4*2,120,10,1,true),rayMat,(i*37%90)-45,30,(i*53%90)-45); m.rotation.z=.25; m.rotation.x=-.1; }
+  const snowN=900, snowP=new Float32Array(snowN*3);
   for(let i=0;i<snowN;i++){snowP[i*3]=(Math.random()-.5)*160;snowP[i*3+1]=Math.random()*60-20;snowP[i*3+2]=(Math.random()-.5)*160;}
   const snowG=new T.BufferGeometry(); snowG.setAttribute('position',new T.BufferAttribute(snowP,3));
-  const snow=new T.Points(snowG,new T.PointsMaterial({color:0xc8fff4,size:.16,transparent:true,opacity:.65,depthWrite:false})); scene.add(snow);
+  const snow=new T.Points(snowG,new T.PointsMaterial({color:0xffffff,size:.5,transparent:true,opacity:.35,depthWrite:false})); scene.add(snow);
   const sectors=new Map(), activeIslands=[];
   let centerX,centerZ;
   function unload(entry){
@@ -226,6 +221,10 @@ export function createWorld(scene) {
       }
       activeIslands.length=0;
       for(const entry of sectors.values())activeIslands.push(...entry.islands);
+    },
+    clear(despawn){ // 第 116 輪：木頭訓練場：整片海域清空（下次 stream 會重新生成）
+      for(const [key,entry] of sectors){despawn&&despawn(key);unload(entry);}
+      sectors.clear();activeIslands.length=0;centerX=centerZ=undefined;
     },
     animate(time,x,z){
       planet.position.x=air.position.x=x;planet.position.z=air.position.z=z;

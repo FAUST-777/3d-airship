@@ -1,7 +1,7 @@
 // 背景音樂：全部用 Web Audio 即時合成的原創曲，不用任何音檔
 //   → 版權屬於作者，可以商用、不用標註；離線、直接開 index.html 都能播。
-//   合成引擎跟「天空裂洞物語」「殭屍之王」共用寫法；曲子是這款專屬的。
-//   海上→sea、島上→island、晚上→night、戰鬥→fight，換曲淡入淡出。
+//   合成引擎跟其他幾款遊戲共用寫法；曲子是這款專屬的。
+//   村莊→village、比武場附近→arena、騎馬衝鋒→joust、劍術比武→duel，換曲淡入淡出。
 window.G = window.G || {};
 (function () {
 const Z = window.G;
@@ -9,22 +9,22 @@ const Z = window.G;
 // 每小節 8 格（8 分音符）。旋律：音名＋八度＝起音、「-」＝延長、「.」＝休止、「|」只是小節分隔。
 // 和弦每小節一個；bass／arp／drums 依和弦自動產生。
 const SONGS = [
-  { id: 'sea', name: '航向遠方', desc: '海上航行・悠閒的風・D 大調 96 BPM', bpm: 96, shift: -12, lead: 'triangle', bass: 'long', arp: 'box', drums: 'soft',
-    chords: 'D A Bm G D A G A',
-    melody: `F#5 - A5 - D6 - - . | C#6 - B5 A5 E5 - - . | D5 - F#5 - B5 - A5 F#5 | G5 - - - B5 - - . |
-             A5 - F#5 - D5 - F#5 A5 | E6 - - C#6 A5 - - . | B5 - D6 - G5 - B5 - | A5 - - - E5 - - .` },
-  { id: 'island', name: '小島生活', desc: '島上建設・輕快・G 大調 112 BPM', bpm: 112, shift: -12, lead: 'pulse25', bass: 'walk', arp: 'up', drums: 'pop',
-    chords: 'G D Em C G D C D',
-    melody: `G5 . B5 . D6 . B5 . | A5 - F#5 - D5 - . . | E5 . G5 . B5 - A5 G5 | E5 - - - C5 - - . |
-             D6 . B5 . G5 . B5 D6 | F#5 - A5 - D6 - C6 A5 | G5 . E5 . C5 . E5 G5 | F#5 - - - A5 - - .` },
-  { id: 'night', name: '星空下的海', desc: '夜晚・安靜・A 小調 70 BPM', bpm: 70, shift: -12, lead: 'triangle', bass: 'long', arp: 'box', drums: 'soft',
-    chords: 'Am F C G Am F E E',
-    melody: `E5 - - - A5 - - - | C6 - - - A5 - F5 - | G5 - - - E5 - C5 - | D5 - - - B4 - - . |
-             A4 - C5 - E5 - A5 - | F5 - - - C6 - A5 - | G#5 - - - B5 - - - | E5 - - - - - - .` },
-  { id: 'fight', name: '海怪來襲', desc: '戰鬥・緊張・E 小調 144 BPM', bpm: 144, shift: -12, lead: 'saw', bass: 'pumpSaw', arp: 'up16', drums: 'heavy',
-    chords: 'Em Em C D Em Em C B',
-    melody: `E5 - G5 - B5 - E6 - | D6 - B5 - G5 - B5 - | C6 - - E6 G6 - E6 C6 | D6 - - - F#6 - A5 - |
-             B5 . B5 C6 B5 . A5 G5 | E6 - - - B5 - G5 - | C6 - E6 - G6 - F#6 E6 | D#6 - - - F#6 - B5 - ` },
+  { id: 'village', name: '貓狗村的早晨', desc: '村莊・輕快・G 大調 108 BPM', bpm: 108, shift: -12, lead: 'triangle', bass: 'walk', arp: 'box', drums: 'soft',
+    chords: 'G C D G Em C D G',
+    melody: `D5 - G5 - B5 - A5 G5 | E5 - G5 - C6 - - . | A5 - F#5 - D5 - E5 F#5 | G5 - - - D5 - - . |
+             B5 - G5 - E5 - G5 B5 | C6 - B5 - A5 - G5 - | F#5 - A5 - D6 - C6 A5 | G5 - - - - - - .` },
+  { id: 'arena', name: '比武大會開幕', desc: '比武場・號角・D 大調 120 BPM', bpm: 120, shift: -12, lead: 'pulse25', bass: 'walk', arp: 'up', drums: 'pop',
+    chords: 'D G A D Bm G A D',
+    melody: `D5 . D5 F#5 A5 - - . | B5 - A5 - G5 - B5 . | A5 . A5 C#6 E6 - - . | D6 - - - A5 - - . |
+             F#5 . F#5 A5 B5 - D6 . | B5 - G5 - E5 - G5 . | A5 - C#6 - E6 - C#6 A5 | D6 - - - - - - .` },
+  { id: 'joust', name: '衝啊！長槍對決', desc: '騎馬衝鋒・熱血・A 小調 150 BPM', bpm: 150, shift: -12, lead: 'saw', bass: 'pumpSaw', arp: 'up16', drums: 'heavy',
+    chords: 'Am Am F G Am Am F E',
+    melody: `A5 - C6 - E6 - A6 - | G6 - E6 - C6 - E6 - | F6 - - E6 D6 - C6 - | D6 - - - B5 - G5 - |
+             A5 . A5 C6 E6 . D6 C6 | E6 - - - A6 - G6 - | F6 - A6 - F6 - D6 - | E6 - - - G#5 - B5 - ` },
+  { id: 'duel', name: '劍與劍的距離', desc: '劍術比武・緊張・E 小調 132 BPM', bpm: 132, shift: -12, lead: 'square', bass: 'pump', arp: 'up', drums: 'rock',
+    chords: 'Em C D B Em C Am B',
+    melody: `E5 - B5 - G5 - E5 - | C6 - - - G5 - E5 - | D5 - F#5 - A5 - D6 - | D#6 - - - B5 - - . |
+             E6 - D6 - B5 - G5 - | C6 - E6 - G6 - E6 - | A5 - C6 - E6 - C6 A5 | B5 - - - D#6 - - .` },
 ];
 
 // ── 音樂工具 ───────────────────────────────────────────────────────────
@@ -199,7 +199,7 @@ function start(id) {
   }, 40);
 }
 // 目前狀態該放哪首
-function pick() { return Z.game && Z.game.mood ? Z.game.mood() : 'sea'; }
+function pick() { return Z.game && Z.game.mood ? Z.game.mood() : 'village'; }
 function update() {
   if (!P.ctx) return;
   if (P.out) P.out.gain.setTargetAtTime(wantVol(), P.ctx.currentTime, 0.08);
