@@ -139,7 +139,7 @@ HG.tick = dt => {
   if (!HG.on || !renderer) return;
   let moving = false;
   const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), kz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-  const sp = 7 * dt;
+  const sp = 21 * dt; // 走路速度 +200%
   if (kx || kz) { const l = Math.hypot(kx, kz), x = P.x + kx / l * sp, z = P.z + kz / l * sp; if (!blockedAt(x, P.z)) P.x = x; if (!blockedAt(P.x, z)) P.z = z; moving = true; if (kx) P.face = kx; }
   else if (P.path.length) {
     const [x, z] = P.path[0], dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);

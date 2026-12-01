@@ -26,7 +26,7 @@ G.t = (s, p) => {
 
 // ── 存檔 ─────────────────────────────────────────────────────────
 const getLocal = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
-const NEW = () => ({ v: 1, gold: 5000, cans: 0, abyss: {}, hero: null, seen: {} });
+const NEW = () => ({ v: 1, gold: 77777, cans: 0, abyss: {}, hero: null, seen: {} });
 G.game = {
   load() {
     let S = getLocal(SAVE);
@@ -79,6 +79,7 @@ UI.settings = () => {
     <div class="krow"><b>🎵 ${t('背景音樂')}</b><div class="chips"><button class="chip2 ${G.settings.bgmOn !== false ? 'on' : ''}" data-set="bgm:1">${t('開')}</button><button class="chip2 ${G.settings.bgmOn === false ? 'on' : ''}" data-set="bgm:0">${t('關')}</button>
       <input type="range" min="0" max="100" value="${G.settings.bgmVol}" data-setvol></div></div>
     <div class="krow"><b>💾 ${t('存檔')}</b><div class="chips"><button class="btn sm" data-set="export">⬇ ${t('匯出存檔')}</button><button class="btn sm" data-set="import">⬆ ${t('匯入存檔')}</button><button class="btn sm" data-set="reset">🗑 ${t('重新開始')}</button></div></div>
+    <div class="krow"><b>🔮 ${t('神秘模式')}</b><div class="chips"><button class="btn sm" data-set="secret">${t('輸入神秘代碼')}</button></div></div>
     <p class="dim small">${t('浮空國度：玩法、船件、技能、NPC、美術都來自《貓狗裝盔甲》的新鸚鵡螺號，只是改在天空與浮空島之間航行。')}</p>
     <div class="mbtns"><button class="btn gold" data-close>${t('關閉')}</button></div>`);
 };
@@ -90,8 +91,25 @@ document.addEventListener('click', e => {
   if (k === 'bgm') { G.settings.bgmOn = v === '1'; savePref(); UI.settings(); }
   if (k === 'export') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(G.S)], { type: 'application/json' })); a.download = 'floating-kingdom-save.json'; a.click(); }
   if (k === 'import') { const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' }); inp.onchange = async () => { try { const S = JSON.parse(await inp.files[0].text()); if (!S || typeof S !== 'object') throw 0; localStorage.setItem(SAVE, JSON.stringify(S)); location.reload(); } catch (err) { UI.toast(t('存檔格式不對')); } }; inp.click(); }
+  if (k === 'secret') { const v = UI.prompt(t('輸入神秘代碼'), '', b); if (v == null) return; if (String(v).trim() === '777777') secret(); else UI.toast(t('代碼不對')); }
   if (k === 'reset') { if (!UI.confirm(t('確定要刪除存檔、重新開始嗎？'), b)) return; G.game.reset(); }
 });
+// ── 神秘模式：代碼 777777 → 💰999,999＋全部船件／武器買好＋技能全點滿＋機殼99課全滿 ──────────
+async function secret() {
+  try {
+    const m = await G.AD.load(), SD = await import('../abyss/js/skilldata.js'), { parts } = await import('../abyss/js/catalog.js');
+    const A = m.state();
+    G.S.gold = (G.S.gold || 0) + 999999;
+    A.owned = [...new Set([...A.owned, ...Object.keys(parts)])];
+    for (const id of Object.keys(SD.SKILLS)) A.skills[id] = SD.SKILL_MAX;
+    const need = SD.spUsed(A); if (SD.spTotal(A) < need) A.spBought += need - SD.spTotal(A);
+    for (const u of SD.UPG) A.upg[u.id] = u.max;
+    A.hp = m.stats(A.equipment).hp;
+    G.game.save(); UI.hud(); UI.closeModal();
+    UI.toast(t('🔮 神秘模式啟動：💰999,999、全部船件買好、技能全點滿'));
+  } catch (e) { console.error(e); UI.toast(t('神秘模式啟動失敗')); }
+}
+G.secret = secret;
 document.addEventListener('input', e => { if (e.target.matches('[data-setvol]')) { G.settings.bgmVol = +e.target.value; savePref(); } });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !UI.lock) UI.closeModal(); });
 })();
