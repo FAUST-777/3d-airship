@@ -1246,8 +1246,8 @@ function newEscortKit(state=A){
   const reserved=new Set(equipmentIds(state.equipment)),eq={};
   for(const slot of slots){
     const list=sample[slot],count=mountCounts[slot]||0;
-    if(count){const mounts=Array(count).fill(null);for(let i=0;i<count;i++){const id=list.find(x=>!reserved.has(x));if(!id)break;mounts[i]=id;reserved.add(id);if(!state.owned.includes(id))state.owned.push(id);}eq[slot]=mounts;}
-    else{const id=list.find(x=>!reserved.has(x));eq[slot]=id||null;if(id){reserved.add(id);if(!state.owned.includes(id))state.owned.push(id);}}
+    if(count){const mounts=Array(count).fill(null);for(let i=0;i<count;i++){const id=list.find(x=>state.owned.includes(x)&&!reserved.has(x));if(!id)break;mounts[i]=id;reserved.add(id);}eq[slot]=mounts;}
+    else{const id=list.find(x=>state.owned.includes(x)&&!reserved.has(x));eq[slot]=id||null;if(id)reserved.add(id);}
   }
   return eq;
 }
@@ -1264,7 +1264,7 @@ export function escortStore(){
   const render=()=>{
     const E=A.escort;
     if(!E?.owned){
-      G.UI.modal(`<div class="sky-escort"><h2>🚢 ${t('吸貓嚕狗店長')} · 二號護航船</h2><p>購買費用：💰 ${fmt(ESCORT_COST)}。飛行時會跟隨主船，速度同步，能力值為主船的 70%。</p><p>合約附一套不與主船重複的基本船件與武裝；後續只能使用已擁有且未裝在主船上的零件。技能樹、技能列與已學技能和主船共用。</p><div class="mbtns"><button class="btn" data-close>返回</button><button class="btn gold" data-escort-buy ${G.S.gold<ESCORT_COST?'disabled':''}>購買二號船</button></div></div>`);
+      G.UI.modal(`<div class="sky-escort"><h2>🚢 ${t('吸貓嚕狗店長')} · 二號護航船</h2><p>購買費用：💰 ${fmt(ESCORT_COST)}。飛行時會跟隨主船，速度同步，能力值為主船的 70%。</p><p>配置只使用已擁有且未裝在主船上的零件；主船與二號船不會共用同一零件。技能樹、技能列與已學技能和主船共用。</p><div class="mbtns"><button class="btn" data-close>返回</button><button class="btn gold" data-escort-buy ${G.S.gold<ESCORT_COST?'disabled':''}>購買二號船</button></div></div>`);
       document.querySelector('[data-escort-buy]')?.addEventListener('click',()=>{
         if(G.S.gold<ESCORT_COST)return;G.S.gold-=ESCORT_COST;E.owned=true;E.equipment=newEscortKit();E.hp=0;E.max=0;E.respawn=0;rebuildEscortShip();G.game.save();G.UI.hud();render();
       });
