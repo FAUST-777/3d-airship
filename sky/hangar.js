@@ -5,7 +5,7 @@ window.G = window.G || {};
 (function () {
 const T = window.THREE, HG = G.HG = {}, t = (s, p) => G.t(s, p), $ = s => document.querySelector(s);
 const ROOM = { x0: -48, x1: 48, z0: -1040, z1: -976 }, START = [0, -981];
-let renderer, scene, camera, view, ray = new T.Raycaster();
+let renderer, scene, camera, view, ray = new T.Raycaster(), cloudBanks = [], cloudGeo, cloudMat;
 const solids = [], picks = [], labels = [], sprites = [];
 // ── 給 gen-ship.js 用的小工具（跟騎士遊戲 world.js 的 W 一樣的寫法）────────────
 const texCache = new Map();
@@ -23,7 +23,7 @@ function patch(canvas, x, z, w, d, rep, y = .01) { const m = new T.Mesh(new T.Pl
 G.W = { box, patch, spr, setSpr, shadow, tex, solid: o => solids.push(o), pickable: (obj, k) => picks.push({ obj, k }), unpick: () => {}, get scene() { return scene; } };
 
 // ── NPC ─────────────────────────────────────────────────────────
-const FN = { abDusk: '🌊', abKatya: '🛠', abJohns: '🔫', abGordis: '⚓', abShop: '🏗' };
+const FN = { abDusk: '🌊', abKatya: '🛠', abJohns: '🔫', abGordis: '⚓', abShop: '🚢' };
 const npcs = [];
 function addNpc(k, p, art) {
   const s = spr(art(0), p.h || 1.6, p.x, p.z); shadow(p.x, p.z, .4); picks.push({ obj: s, k });
@@ -41,7 +41,14 @@ const sqName = id => (G.D.TD_SQUAD?.[id]?.n || id).replace(/^「.*?」/, '');
 // ── 主角（夥伴紙娃娃）─────────────────────────────────────────────
 let hero = null, heroSh = null;
 const P = { x: START[0], z: START[1], path: [], face: 1, ft: 0, f: 0, want: null };
-const heroArt = (pose, f) => { const c = G.A.mate(G.S.hero || G.D.MATE_DEFAULT, f, pose); return P.face < 0 ? G.A.flip(c) : c; };
+const heroFrameCache = new Map();
+const heroArt = (pose, f) => {
+  const cfg = G.S.hero || G.D.MATE_DEFAULT, key = JSON.stringify([cfg, P.face, pose, f]);
+  if (!heroFrameCache.has(key)) {
+    const c = G.A.mate(cfg, f, pose); heroFrameCache.set(key, P.face < 0 ? G.A.flip(c) : c);
+  }
+  return heroFrameCache.get(key);
+};
 HG.refreshHero = () => { if (hero) setSpr(hero, heroArt('idle', 0)); };
 
 // ── 找路：0.5 公尺一格，船艙裡的家具、欄杆、NPC 都繞開 ───────────────────────
@@ -85,9 +92,8 @@ function talk(k) {
   if (k === 'exit') { G.UI.modal(`<h2>🚀 ${t('出航')}</h2><p>${t('打開艙門，飛空艇隨時可以出發。')}</p><div class="mbtns">${close()}<button class="btn gold" data-hg="start">🌊 ${t('開始下潛')}</button></div>`); return; }
   if (k.startsWith('abSq_')) { say(k, '🚓 ' + t(sqName(k.slice(5))) + '・' + t('機殼99課'), ['機殼99課奉命隨艦護航。', '深淵裡要是有什麼東西敢靠近這艘船……就讓它嚐嚐 99 課的厲害。', '（草刈肉子按了按耳邊的通訊器。）', '潛艇的性能，99 課可以幫你調校。'], close() + `<button class="btn gold" data-hg="upg">🔧 ${t('潛艇性能優化')}</button>`); return; }
   if (k === 'abShop') {
-    const B = (G.S.abyss ||= {}).base;
-    if (!(B && B.met)) say('abShop', '🏗 ' + t('吸貓嚕狗店長'), ['你好呀～我是吸貓嚕狗店長！地上的店開得好好的，可是我一直有個夢想……', '在海底深淵蓋一座海洋研究實驗室！研究深海的貓貓狗狗……呃，還有各種奇怪的生物。', '不過那一帶海盜很多，需要有人幫我修建防禦工事。蓋砲台、工廠、碉堡……錢我會照算的！大概吧。', '（她雙手合十，眼睛閃閃發亮。）拜託拜託，幫幫我好不好？'], `<button class="btn" data-close>${t('下次一定')}</button><button class="btn gold" data-hg="base">🏗 ${t('好啊來啊')}</button>`);
-    else say('abShop', '🏗 ' + t('吸貓嚕狗店長'), ['實驗室那邊還好嗎？海盜又來的話要記得幫我顧好喔！'], close() + `<button class="btn gold" data-hg="base">🏝 ${t('前往深海島嶼')}</button>`);
+    const bought = !!G.S.abyss?.escort?.owned;
+    say('abShop', '🚢 ' + t('吸貓嚕狗店長'), ['你好呀～我最近在整理一艘新的護航飛船！', '買下後它會跟著主船一起出航，船件可以用你沒有裝在主船上的庫存零件來配置。'], `<button class="btn" data-close>${t('下次一定')}</button><button class="btn gold" data-hg="escort">${bought ? '🛠 管理二號護航船' : '🚢 購買二號護航船'}</button>`);
     return;
   }
   const T_ = G.NA.TALK[k]; if (!T_) return;
@@ -98,7 +104,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-hg]'); if (!b) return;
   const a = b.dataset.hg, AD = G.AD; G.UI.closeModal();
   if (a === 'start') AD.start(); else if (a === 'log') AD.records(); else if (a === 'train') AD.train(); else if (a === 'parts') AD.shop('parts'); else if (a === 'weapons') AD.shop('weapons');
-  else if (a === 'skills') AD.skills(); else if (a === 'upg') AD.upgrades(); else if (a === 'base') { (G.S.abyss.base ||= {}).met = 1; G.game.save(); AD.base(); }
+  else if (a === 'skills') AD.skills(); else if (a === 'upg') AD.upgrades(); else if (a === 'escort') AD.escort();
 });
 
 // ── 建場景 ───────────────────────────────────────────────────────
@@ -110,13 +116,21 @@ HG.init = el => {
   scene.add(new T.HemisphereLight(0xffffff, 0xe3e5ca, 2.4)); const sun = new T.DirectionalLight(0xfff2d6, 1.5); sun.position.set(-10, 20, 12); scene.add(sun);
   // 船外：雲海（從舷窗、艙門看出去是天空）
   const cloud = new T.Mesh(new T.PlaneGeometry(400, 300), new T.MeshBasicMaterial({ color: 0xbfdcea })); cloud.rotation.x = -Math.PI / 2; cloud.position.set(0, -3, -1008); scene.add(cloud);
+  // 船外雲層以單一共享材質快速掠過，避免每幀建立新幾何或貼圖。
+  cloudGeo = new T.SphereGeometry(1, 8, 5); cloudMat = new T.MeshBasicMaterial({ color: 0xf5fcff, transparent: true, opacity: .38, depthWrite: false });
+  for (let i = 0; i < 18; i++) {
+    const bank = new T.Group(); bank.position.set(-150 + i * 18, 4 + (i % 3) * 1.8, -1028 + (i % 5) * 9);
+    const r = 5 + (i % 4) * 1.4;
+    for (let j = 0; j < 4; j++) { const puff = new T.Mesh(cloudGeo, cloudMat); puff.position.set((j - 1.5) * r * .7, (j % 2) * .35, (j % 3 - 1) * r * .18); puff.scale.set(r * .8, 1.25, r * .42); bank.add(puff); }
+    bank.userData.speed = 24 + (i % 5) * 5; cloudBanks.push(bank); scene.add(bank);
+  }
   G.NA.build();
   const PL = G.NA.PLACES;
   for (const k of ['abDusk', 'abKatya', 'abKing', 'abJohns', 'abGordis', 'abSam', 'abHans', 'abShop']) if (PL[k] && G.NA.ART[k]) addNpc(k, PL[k], f => G.NA.ART[k](f % 2));
   G.NA.SQUAD.forEach((id, i) => { const [x, z] = G.NA.sqSpots[i]; addNpc('abSq_' + id, { n: sqName(id), x, z, h: 1.9, labelH: 2.9 }, f => G.TDRosterArt(id, f % 2, 'idle') || G.NA.ART.abSam(0)); });
   label('exit', '🚀 ' + t('出航'), 0, 2.4, -977.6, true);
   buildGrid();
-  hero = spr(heroArt('idle', 0), 2.1, P.x, P.z); heroSh = shadow(P.x, P.z, .45);
+  hero = spr(heroArt('idle', 0), 3.15, P.x, P.z); heroSh = shadow(P.x, P.z, .68);
   el.addEventListener('pointerup', e => {
     if (G.UI.busy() || !HG.on) return;
     const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
@@ -137,6 +151,7 @@ const tv = new T.Vector3();
 let animT = 0;
 HG.tick = dt => {
   if (!HG.on || !renderer) return;
+  for (const b of cloudBanks) { b.position.x += b.userData.speed * dt; if (b.position.x > 175) b.position.x = -175; }
   let moving = false;
   const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), kz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
   const sp = 21 * dt; // 走路速度 +200%

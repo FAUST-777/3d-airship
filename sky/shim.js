@@ -26,12 +26,12 @@ G.t = (s, p) => {
 
 // ── 存檔 ─────────────────────────────────────────────────────────
 const getLocal = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
-const NEW = () => ({ v: 1, gold: 77777, cans: 0, abyss: {}, hero: null, seen: {} });
+const NEW = () => ({ v: 1, gold: 77777, abyss: {}, hero: null, seen: {} });
 G.game = {
   load() {
     let S = getLocal(SAVE);
     if (!S) { S = NEW(); const old = getLocal(OLD); if (old && old.state) { S.gold = Math.max(S.gold, old.state.credits | 0); if (old.state.flightMode && old.state.flightMode.equipment) S.abyss = old.state.flightMode; } }
-    G.S = Object.assign(NEW(), S); G.S.seen ||= {}; return G.S;
+    G.S = Object.assign(NEW(), S); delete G.S.cans; G.S.seen ||= {}; return G.S;
   },
   save() { try { localStorage.setItem(SAVE, JSON.stringify(G.S)); } catch (e) { /* 無痕模式 */ } },
   mood() { return G.AD && G.AD.active() ? G.AD.mood() : 'village'; },
@@ -70,7 +70,7 @@ addEventListener('pointermove', e => {
   tip.style.left = Math.min(innerWidth - 120, Math.max(120, e.clientX)) + 'px'; tip.style.top = Math.max(60, e.clientY - 20) + 'px'; document.body.appendChild(tip); setTimeout(() => tip.remove(), 2400);
 });
 addEventListener('pointerup', () => { pasW = null; });
-UI.hud = () => { const g = $('#gold'); if (g && G.S) g.textContent = `💰 ${Math.floor(G.S.gold).toLocaleString()}　🥫 ${Math.floor(G.S.cans || 0).toLocaleString()}`; };
+UI.hud = () => { const g = $('#gold'); if (g && G.S) g.textContent = `💰 ${Math.floor(G.S.gold).toLocaleString()}`; };
 
 // ── 設定：語言、配樂、存檔匯出／匯入、重新開始 ───────────────────────────
 UI.settings = () => {
@@ -91,10 +91,10 @@ document.addEventListener('click', e => {
   if (k === 'bgm') { G.settings.bgmOn = v === '1'; savePref(); UI.settings(); }
   if (k === 'export') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(G.S)], { type: 'application/json' })); a.download = 'floating-kingdom-save.json'; a.click(); }
   if (k === 'import') { const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' }); inp.onchange = async () => { try { const S = JSON.parse(await inp.files[0].text()); if (!S || typeof S !== 'object') throw 0; localStorage.setItem(SAVE, JSON.stringify(S)); location.reload(); } catch (err) { UI.toast(t('存檔格式不對')); } }; inp.click(); }
-  if (k === 'secret') { const v = UI.prompt(t('輸入神秘代碼'), '', b); if (v == null) return; if (String(v).trim() === '777777') secret(); else UI.toast(t('代碼不對')); }
+  if (k === 'secret') { const v = UI.prompt(t('輸入神秘代碼'), '', b); if (v == null) return; if (String(v).trim() === '7777777') secret(); else UI.toast(t('代碼不對')); }
   if (k === 'reset') { if (!UI.confirm(t('確定要刪除存檔、重新開始嗎？'), b)) return; G.game.reset(); }
 });
-// ── 神秘模式：代碼 777777 → 💰999,999＋全部船件／武器買好＋技能全點滿＋機殼99課全滿 ──────────
+// ── 神秘模式：代碼 7777777 → 💰999,999＋全部船件／武器買好＋技能全點滿＋機殼99課全滿 ──────────
 async function secret() {
   try {
     const m = await G.AD.load(), SD = await import('../abyss/js/skilldata.js'), { parts } = await import('../abyss/js/catalog.js');
