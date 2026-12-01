@@ -45,6 +45,9 @@ export function state(){
   A.escort=A.escort&&typeof A.escort==='object'?A.escort:{owned:false};
   if(A.escort.owned){
     if(!A.escort.equipment)A.escort.equipment=newEscortKit(A);
+    A.escort.skin=A.escort.skin&&typeof A.escort.skin==='object'&&!Array.isArray(A.escort.skin)?A.escort.skin:{};
+    A.escort.look=A.escort.look&&typeof A.escort.look==='object'?A.escort.look:{...A.look};
+    A.escort.skillCd=A.escort.skillCd&&typeof A.escort.skillCd==='object'?A.escort.skillCd:{};
     const used=new Set(equipmentIds(A.equipment));
     for(const s of slots){
       if(mountCounts[s])A.escort.equipment[s]=Array.from({length:mountCounts[s]},(_,i)=>{const id=A.escort.equipment[s]?.[i];if(!parts[id]||used.has(id))return null;used.add(id);return id;});
@@ -60,6 +63,9 @@ export function state(){
   for(const k of Object.keys(A.skin)){const ok=id=>id&&parts[id]&&A.owned.includes(id);
     if(mountCounts[k]){if(!Array.isArray(A.skin[k]))delete A.skin[k];else{A.skin[k]=Array.from({length:mountCounts[k]},(_,i)=>ok(A.skin[k][i])?A.skin[k][i]:null);if(!A.skin[k].some(Boolean))delete A.skin[k];}}
     else if(!slots.includes(k)||!ok(A.skin[k]))delete A.skin[k];}
+  if(A.escort.owned)for(const k of Object.keys(A.escort.skin)){const ok=id=>id&&parts[id]&&A.owned.includes(id);
+    if(mountCounts[k]){if(!Array.isArray(A.escort.skin[k]))delete A.escort.skin[k];else{A.escort.skin[k]=Array.from({length:mountCounts[k]},(_,i)=>ok(A.escort.skin[k][i])?A.escort.skin[k][i]:null);if(!A.escort.skin[k].some(Boolean))delete A.escort.skin[k];}}
+    else if(!slots.includes(k)||!ok(A.escort.skin[k]))delete A.escort.skin[k];}
   A.presets=Array.isArray(A.presets)?A.presets.filter(p=>p&&typeof p==='object'&&p.skills).slice(0,PRESET_MAX):[];
   A.trainCfg=A.trainCfg||{n:1,d:30};
   if(!Number.isFinite(A.x)){A.x=0;A.z=10;A.yaw=0;}
@@ -129,7 +135,7 @@ const pname=id=>id?t(parts[id].n):t('空砲位');
 
 // ── 3D 場景 ─────────────────────────────────────────────────────────
 let root,view,renderer,scene,camera,world,missileFx,ship=null,escortShip=null,A=null,on=false,last=0,elapsed=0,uiTimer=0;
-let angle=Math.PI,elevation=Math.PI/4,zoom=40,destination=null,focus=null,lock=null,lockRing=null,pointer=null,hangarOpen=false,preview=false,previewPart=null,selected='hull',selectedMount=0;
+let angle=Math.PI,elevation=Math.PI/4,zoom=40,destination=null,focus=null,lock=null,lockRing=null,pointer=null,hangarOpen=false,preview=false,previewPart=null,selected='hull',selectedMount=0,hangarTarget='main',skillSource='main';
 const keys=new Set(), monsters=[], projectiles=[], damageLabels=[], chains=[], cooldown=Object.fromEntries(weaponSlots.map(s=>[s,Array(mountCounts[s]).fill(0)])),escortCooldown=Object.fromEntries(weaponSlots.map(s=>[s,Array(mountCounts[s]).fill(0)]));
 const mapCenter=new T.Vector3(), ray=new T.Raycaster(), origin=new T.Vector3(), flightPlane=new T.Plane(new T.Vector3(0,1,0),0);
 const shotGeo=new T.SphereGeometry(1,8,6), shotMats=new Map(), loader=new T.TextureLoader(), monsterTextures=new Map();
@@ -164,8 +170,8 @@ function buildDom(){
   <div class="ab-joy" id="abJoy"><i id="abKnob"></i></div>
   <div id="abDmg"></div>
   <aside id="abHangarBox" class="ab-hangar" hidden><div class="ab-hh"><b>🔧 ${t('機庫整備')}</b><button class="btn sm" id="abHClose">✕</button></div>
-    <p class="dim small">${t('沒有的零件，到新鸚鵡螺號找卡蒂雅（船體、配件）或約翰斯（武器）購買。每把武器只能裝在一個砲位。')}</p>
-    <div id="abSlots" class="ab-tabs"></div><div id="abMounts" class="ab-tabs"></div><div id="abParts" class="ab-parts"></div><div id="abPaint" class="ab-parts" hidden></div>
+    <p id="abHangarNote" class="dim small">${t('沒有的零件，到新鸚鵡螺號找卡蒂雅（船體、配件）或約翰斯（武器）購買。每把武器只能裝在一個砲位。')}</p>
+    <div id="abVessels" class="ab-tabs" hidden></div><div id="abSlots" class="ab-tabs"></div><div id="abMounts" class="ab-tabs"></div><div id="abParts" class="ab-parts"></div><div id="abPaint" class="ab-parts" hidden></div>
     <div class="ab-hf"><button class="btn sm" id="abRotate">⟳ ${t('旋轉預覽')}</button><span>💰 <b id="abHGold"></b></span></div></aside>`;
   document.body.appendChild(root);
   view=$('abView');
@@ -333,7 +339,8 @@ export function stop(){
 }
 export const active=()=>on;
 export function mood(){ return monsters.some(m=>m.boss&&m.hp>0&&dist(m)<70)?'joust':'arena'; }
-const dist=m=>Math.hypot(m.group.position.x-A.x,m.group.position.z-A.z);
+const skillOrigin=()=>skillSource==='escort'&&escortShip?escortShip.model.position:ship?.model.position||{x:A.x,z:A.z};
+const dist=m=>{const p=skillOrigin();return Math.hypot(m.group.position.x-p.x,m.group.position.z-p.z);};
 const dxz=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function records(){
   A=state();
@@ -344,17 +351,19 @@ export function records(){
 }
 
 // ── 船 ─────────────────────────────────────────────────────────────
-function equipment(){
-  const eq={...A.equipment};for(const s of weaponSlots)eq[s]=[...A.equipment[s]];
-  for(const [s,v] of Object.entries(A.skin||{}))if(mountCounts[s])v.forEach((id,i)=>{if(id)eq[s][i]=id;});else eq[s]=v; // 第 116 輪：外觀
-  if(previewPart&&mountCounts[previewPart.slot])eq[previewPart.slot][previewPart.mount]=previewPart.id;
-  else if(previewPart)eq[previewPart.slot]=previewPart.id;
+function equipment(base=A.equipment,skin=A.skin,previewOverride=null){
+  const eq={...base};for(const s of weaponSlots)eq[s]=[...base[s]];
+  for(const [s,v] of Object.entries(skin||{}))if(mountCounts[s])v.forEach((id,i)=>{if(id)eq[s][i]=id;});else eq[s]=v; // 外觀只改模型，不參與 stats
+  const pv=previewOverride;
+  if(pv&&mountCounts[pv.slot])eq[pv.slot][pv.mount]=pv.id;
+  else if(pv)eq[pv.slot]=pv.id;
   return eq;
 }
 function rebuildShip(){
   if(!scene)return;
   if(ship){scene.remove(ship.model);ship.disposePaint();}
-  ship=buildShip(equipment(),A.look);scene.add(ship.model);
+  const inPreview=hangarOpen&&hangarTarget==='main';
+  ship=buildShip(equipment(A.equipment,A.skin,inPreview?previewPart:null),A.look);scene.add(ship.model);
   ship.kinds=missileKinds(); syncShip(0,0); rebuildEscortShip();
 }
 // 每個飛彈台發射不同款的騎士飛彈
@@ -375,17 +384,19 @@ function escortIds(){return Object.values(A?.escort?.equipment||{}).flatMap(v=>A
 function equipmentIds(eq){return Object.values(eq||{}).flatMap(v=>Array.isArray(v)?v:[v]).filter(Boolean);}
 function rebuildEscortShip(){
   if(!scene)return;
+  const previous=escortShip?.model.position.clone();
   if(escortShip){scene.remove(escortShip.model);escortShip.disposePaint();escortShip=null;}
   const E=A?.escort;if(!E?.owned||!E.equipment)return;
-  escortShip=buildShip(E.equipment,A.look);escortShip.model.scale.setScalar(.76);escortShip.kinds=missileKinds(E.equipment);escortShip.model.position.set(A.x,0,A.z);scene.add(escortShip.model);
+  const inPreview=hangarOpen&&hangarTarget==='escort';
+  escortShip=buildShip(equipment(E.equipment,E.skin,inPreview?previewPart:null),E.look||A.look);escortShip.model.scale.setScalar(.76);escortShip.kinds=missileKinds(E.equipment);escortShip.model.position.copy(previous||new T.Vector3(A.x,0,A.z));scene.add(escortShip.model);
   const max=Math.max(1,Math.round(stats(A.equipment).hp*.7));
   if(!Number.isFinite(E.hp)||!E.max)E.hp=max;else E.hp=Math.min(max,E.hp);
   E.max=max;escortShip.model.visible=E.hp>0;
 }
 function syncEscort(dt){
   if(!escortShip||!A?.escort?.owned)return;
-  const offset=new T.Vector3(7.5,0,7).applyAxisAngle(new T.Vector3(0,1,0),A.yaw),goal=new T.Vector3(A.x,0,A.z).add(offset),pos=escortShip.model.position,delta=goal.clone().sub(pos);delta.y=0;
-  const d=delta.length(),speed=stats(A.equipment).speed*1.08;if(d>.01)pos.addScaledVector(delta.normalize(),Math.min(d,speed*Math.max(0,dt)));
+  const offset=new T.Vector3(13,0,13).applyAxisAngle(new T.Vector3(0,1,0),A.yaw),goal=new T.Vector3(A.x,0,A.z).add(offset),pos=escortShip.model.position,delta=goal.clone().sub(pos);delta.y=0;
+  const d=delta.length(),speed=stats(A.equipment).speed*1.25;if(d>.01)pos.addScaledVector(delta.normalize(),Math.min(d,speed*Math.max(0,dt)));
   pos.y=Math.sin(elapsed*2.1+1.2)*.17;escortShip.model.rotation.y+=Math.atan2(Math.sin(A.yaw-escortShip.model.rotation.y),Math.cos(A.yaw-escortShip.model.rotation.y))*Math.min(1,dt*4);
   escortShip.model.visible=A.escort.hp>0;escortShip.model.updateMatrixWorld(true);
 }
@@ -851,10 +862,10 @@ function droneTick(dt,st){
 // ── 鸚鵡螺技能：施放 ───────────────────────────────────────────────────
 function cdOf(id,st){ const s=SD.SKILLS[id];return Math.max(1,s.cd*(1-st.cdr)*(s.gunCd?1-V('g8','cd')/100:1)-(s.tree==='msl'?V('m5','mc')+(alive('atk')?V('d1','mc'):0):0)); }
 const inRange=r=>{if(lock&&lock.hp>0&&dist(lock)<=r)return lock;if(focus&&focus.hp>0&&dist(focus)<=r)return focus;return monsters.filter(m=>m.hp>0&&dist(m)<=r).sort((a,b)=>dist(a)-dist(b))[0]||null;};
-const shipPos=(y=2)=>ship.model.position.clone().add(new T.Vector3(0,y,0));
+const shipPos=(y=2)=>skillSource==='escort'&&escortShip?escortShip.model.position.clone().add(new T.Vector3(0,y,0)):ship.model.position.clone().add(new T.Vector3(0,y,0));
 function minRange(slotsList){ let r=Infinity;for(const s of slotsList)for(const id of A.equipment[s]||[])if(id){const p=parts[id];r=Math.min(r,p.range*.09+(s==='gun'?mods.gun.rng:s==='main'?mods.main.rng:0));}return Number.isFinite(r)?r:20; }
-function hook(m,sec,keep,extra={},color=0x3fa9ff){ addFx(m,'hook',sec,V('g1','a')/100||.1,{g:(V('g1','d')||5)/100,keep,...extra});const old=chains.find(c=>c.m===m);if(old)old.line.material.color.setHex(color);if(!old){ // 第 117 輪：鎖鏈畫成看得到的光束（鉤索藍、鎖鏈風暴紅），持續時間到才消失
-    const line=new T.Mesh(new T.CylinderGeometry(.13,.13,1,6,1,true),new T.MeshBasicMaterial({color,transparent:true,opacity:.9,depthWrite:false,fog:false}));line.renderOrder=14;scene.add(line);chains.push({m,line});} }
+function hook(m,sec,keep,extra={},color=0x3fa9ff){ addFx(m,'hook',sec,V('g1','a')/100||.1,{g:(V('g1','d')||5)/100,keep,...extra});const old=chains.find(c=>c.m===m);if(old){old.line.material.color.setHex(color);old.source=skillSource;}if(!old){ // 第 117 輪：鎖鏈畫成看得到的光束（鉤索藍、鎖鏈風暴紅），持續時間到才消失
+    const line=new T.Mesh(new T.CylinderGeometry(.13,.13,1,6,1,true),new T.MeshBasicMaterial({color,transparent:true,opacity:.9,depthWrite:false,fog:false}));line.renderOrder=14;scene.add(line);chains.push({m,line,source:skillSource});} }
 function unchain(m){ const i=chains.findIndex(c=>c.m===m);if(i<0)return;scene.remove(chains[i].line);chains[i].line.geometry.dispose();chains[i].line.material.dispose();chains.splice(i,1);if(m.fx)delete m.fx.hook; }
 function useful(id,st){ // 自動施放的時機
   const s=SD.SKILLS[id],near=r=>inRange(r);
@@ -877,15 +888,18 @@ function useful(id,st){ // 自動施放的時機
   }
   return false;
 }
-function cast(id,manual){
-  if(!on||hangarOpen||!SD.SKILLS[id]||!L(id)||(skillCd[id]||0)>0)return false;
+function cast(id,manual,source='main'){
+  const cds=source==='escort'?(A.escort.skillCd||(A.escort.skillCd={})):skillCd;
+  if(!on||hangarOpen||!SD.SKILLS[id]||!L(id)||(cds[id]||0)>0)return false;
   if(B.peace){if(manual)G.UI.toast(t('和平漫遊中，不能放技能'));return false;} // 第 120 輪
-  const st=stats(A.equipment), s=SD.SKILLS[id];
-  if(!manual&&!useful(id,st))return false;
-  const ok=doCast(id,st);
-  if(ok){skillCd[id]=cdOf(id,st);floatDamage(0,shipPos(5.5),false,'✦ '+t(s.n),'skill');}
-  else if(manual)G.UI.toast(t('附近沒有目標'));
-  return ok;
+  const st=stats(A.equipment), s=SD.SKILLS[id],prevSource=skillSource;skillSource=source;
+  try{
+    if(!manual&&!useful(id,st))return false;
+    const ok=doCast(id,st);
+    if(ok){cds[id]=cdOf(id,st);floatDamage(0,shipPos(5.5),false,'✦ '+t(s.n),'skill');}
+    else if(manual)G.UI.toast(t('附近沒有目標'));
+    return ok;
+  }finally{skillSource=prevSource;}
 }
 function doCast(id,st){
   const s=SD.SKILLS[id],aM=atk(),aC=aM,aG=aM,mr=85*mods.missile.rngK;
@@ -908,7 +922,7 @@ function doCast(id,st){
     case 'c9':{const tg=inRange(50);if(!tg)return false;shot(shipPos(2),enemyPos(tg),()=>hit(tg,aC*V(id,'d')/100,'main',{tag:id,fx:m=>addFx(m,'stun',2)}),{slot:'main',color:'#ffeb3b',big:1.5});return true;}
     case 'c10':B.overheat=7;return true;
     case 'g1':{const tg=inRange(V(id,'r'));if(!tg)return false;hook(tg,8,Math.max(6,minRange(['gun'])*.8));return true;}
-    case 'g2':{const tg=inRange(V(id,'r'));if(!tg)return false;const p=tg.group.position,d=Math.max(1,dist(tg));dashDir={x:(p.x-A.x)/d,z:(p.z-A.z)/d};dashTg=tg;const sp=st.speed*V(id,'s')/100;B.dash=Math.min(V(id,'r'),Math.max(0,d-10))/sp;destination=null;return B.dash>0;}
+    case 'g2':{const tg=inRange(V(id,'r'));if(!tg)return false;const p=tg.group.position,o=skillOrigin(),d=Math.max(1,dist(tg));dashDir={x:(p.x-o.x)/d,z:(p.z-o.z)/d};dashTg=tg;const sp=st.speed*V(id,'s')/100;B.dash=Math.min(V(id,'r'),Math.max(0,d-10))/sp;destination=null;return B.dash>0;}
     case 'g6':case 'g7':{const tg=inRange(40);if(!tg)return false;const list=tg===lock?[tg]:[tg,...nearEnemies(tg.group.position,20,tg)];for(let i=0;i<4;i++){const x=list[i%list.length];if(!flareHit(x)&&Math.random()>Math.min(1,.7+mods.gun.acc+V(id,'a')/100)){floatDamage(0,x.group.position.clone().add(new T.Vector3(0,3,0)),false,t('沒打中'));continue;}
       gunShot(shipPos(1),x,aG*V(id,'d')/100*3,id==='g6'?'#ffd23f':'#7cff4f',0,{tag:id,fx:(m,d)=>{if(id==='g6'){addFx(m,'slow',V(id,'t'),V(id,'s')/100);dot(m,'bleed',V(id,'t'),d*.2);}else{dot(m,'poison',10,d*.12);addFx(m,'blind',10,V(id,'b')/100);if(m.fx.bleed){const tot=m.fx.bleed.dps*Math.max(1,m.fx.bleed.t);delete m.fx.bleed;damageEnemy(m,tot*V(id,'x'),true,'bleed','g7');}}}});}return true;}
     case 'g10':{const tg=inRange(V(id,'r'));if(!tg)return false;const keep=Math.max(6,minRange(weaponSlots)*.8),tt=V(id,'t');for(const m of [tg,...nearEnemies(tg.group.position,V(id,'c'),tg)]){hook(m,tt,keep,{},0xff3b3b);addFx(m,'chainAtk',tt,V(id,'a')/100);addFx(m,'chainBlind',tt,V(id,'b')/100);}return true;}
@@ -1052,7 +1066,7 @@ function combat(dt,st){
   escortCombat(dt);
   updateShots(dt);missileFx.update(dt);
   // 鎖鏈線
-  for(const c of chains.slice()){if(c.m.hp<=0||!c.m.fx.hook){unchain(c.m);continue;}const s=shipPos(1),e=c.m.group.position.clone().add(new T.Vector3(0,1.2,0)),v=e.clone().sub(s),len=v.length()||.01;c.line.position.copy(s).addScaledVector(v,.5);c.line.scale.set(1+Math.sin(elapsed*12)*.25,len,1+Math.sin(elapsed*12)*.25);c.line.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.divideScalar(len));}
+  for(const c of chains.slice()){if(c.m.hp<=0||!c.m.fx.hook){unchain(c.m);continue;}const base=c.source==='escort'&&escortShip?escortShip.model.position:ship.model.position,s=base.clone().add(new T.Vector3(0,1,0)),e=c.m.group.position.clone().add(new T.Vector3(0,1.2,0)),v=e.clone().sub(s),len=v.length()||.01;c.line.position.copy(s).addScaledVector(v,.5);c.line.scale.set(1+Math.sin(elapsed*12)*.25,len,1+Math.sin(elapsed*12)*.25);c.line.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.divideScalar(len));}
 }
 // 副炮子彈（跳舞子彈會彈射）
 let bounceLive=0;
@@ -1108,8 +1122,9 @@ export function tick(){
       +(B.know&&!sailing()?st.hp*V('s2','h')/100:0)+(B.become&&sailing()?st.hp*V('s3','h')/100:0)+(sailing()?drones.filter(d=>d.kind==='jelly'&&d.hp>0).length*V('s7','h'):0))*dt); // 第 120 輪：理解／成為章魚、水母
     if(A.escort?.owned&&A.escort.hp>0&&A.hp>hpBefore)A.escort.hp=Math.min(A.escort.max,A.escort.hp+(A.hp-hpBefore)*.7);
     dockCd-=dt;boatCd-=dt;for(const k of Object.keys(skillCd))skillCd[k]-=dt;
+    for(const k of Object.keys(A.escort?.skillCd||{}))A.escort.skillCd[k]-=dt;
     if(train&&train.run)train.time+=dt;
-    if(A.autoCast&&(!train||train.run))for(const id of A.bar)if(id&&(skillCd[id]||0)<=0)cast(id,false);
+    if(A.autoCast&&(!train||train.run))for(const id of A.bar)if(id){if((skillCd[id]||0)<=0)cast(id,false,'main');if(A.escort?.owned&&A.escort.hp>0&&(A.escort.skillCd?.[id]||0)<=0)cast(id,false,'escort');}
     // 越深 Boss 越多（第 113 輪：上限、頻率都提高）
     if(!train){
     const bosses=monsters.filter(m=>m.boss&&m.hp>0).length, cap=Math.min(8,Math.floor(A.depth/150));
@@ -1134,7 +1149,8 @@ export function tick(){
   if(!train)world.stream(A.x,A.z,spawnEnemy,despawnSector);
   if(lockRing){lockRing.visible=!!(lock&&lock.hp>0)&&!hangarOpen;if(lockRing.visible){const p=lock.group.position,k=lock.boss?2.1:lock.pirate?1.7:lock.turret?1.4:1;lockRing.position.set(p.x,p.y+.25,p.z);lockRing.scale.setScalar(k*(1+Math.sin(elapsed*6)*.08));lockRing.rotation.z=elapsed*1.5;}}
   if(train)trainTick();
-  const target=new T.Vector3(A.x,hangarOpen?0.7:0,A.z+(hangarOpen?0:innerWidth<=700?-3:-8));
+  const hangarPos=hangarOpen&&hangarTarget==='escort'&&escortShip?escortShip.model.position:null;
+  const target=hangarPos?new T.Vector3(hangarPos.x,0.7,hangarPos.z):new T.Vector3(A.x,hangarOpen?0.7:0,A.z+(hangarOpen?0:innerWidth<=700?-3:-8));
   if(train&&!hangarOpen){target.x=A.x*.55;target.z=A.z+(train.d-A.z)*.45;} // 訓練場：鏡頭對在船跟木頭人中間，兩邊都看得到
   mapCenter.lerp(target,Math.min(1,dt*5));
   if(scene.fog)scene.fog.density=.0072*Math.min(1,60/Math.max(60,hangarOpen?0:zoom)); // 拉遠時霧變淡，遠處的怪還看得到
@@ -1179,53 +1195,63 @@ function drawRadar(){
 const bodyColors=['#3f5f5c','#2f4a4f','#4a5560','#28304a','#3a2346','#5a3a3a','#2b2b2b','#6b6f5a','#c8ccd8','#4a2a22','#b8932a','#6f9ea8'];
 const neonColors=['#ff4d5a','#2fe6ff','#ff4fd8','#ff9a3c','#ffd23f','#7cff4f','#b57bff','#ffffff'];
 const paintFields={hull:'船身塗裝',wpn:'武器',lights:'燈光',glass:'玻璃',glow:'引擎光',flame:'噴火'};
-const skinOf=(s,i)=>mountCounts[s]?((A.skin||{})[s]||[])[i]||null:(A.skin||{})[s]||null;
-function setSkin(s,i,id){ A.skin=A.skin||{};
-  if(mountCounts[s]){const a=A.skin[s]||(A.skin[s]=Array(mountCounts[s]).fill(null));a[i]=id||null;if(!a.some(Boolean))delete A.skin[s];}
-  else if(id)A.skin[s]=id;else delete A.skin[s]; }
-function hangarShow(){ hangarOpen=true;root.classList.add('hangar');destination=null;keys.clear();angle=A.yaw+2.31;elevation=Math.PI/4;$('abHangarBox').hidden=false;drawHangar(); }
-function hangarClose(){ if(!hangarOpen)return;hangarOpen=false;root.classList.remove('hangar');preview=false;previewPart=null;$('abHangarBox').hidden=true;$('abRotate').classList.remove('on');clearFlash();rebuildShip(); }
+const hangarEq=()=>hangarTarget==='escort'?A.escort.equipment:A.equipment;
+const hangarSkin=()=>hangarTarget==='escort'?A.escort.skin:A.skin;
+const hangarLook=()=>hangarTarget==='escort'?A.escort.look:A.look;
+const hangarModel=()=>hangarTarget==='escort'?escortShip:ship;
+function rebuildHangarModel(){if(hangarTarget==='escort')rebuildEscortShip();else rebuildShip();}
+const skinOf=(s,i)=>mountCounts[s]?((hangarSkin()||{})[s]||[])[i]||null:(hangarSkin()||{})[s]||null;
+function setSkin(s,i,id){ const skin=hangarSkin();
+  if(mountCounts[s]){const a=skin[s]||(skin[s]=Array(mountCounts[s]).fill(null));a[i]=id||null;if(!a.some(Boolean))delete skin[s];}
+  else if(id)skin[s]=id;else delete skin[s]; }
+function hangarShow(){ hangarTarget='main';hangarOpen=true;root.classList.add('hangar');destination=null;keys.clear();angle=A.yaw+2.31;elevation=Math.PI/4;$('abHangarBox').hidden=false;drawHangar(); }
+function hangarClose(){ if(!hangarOpen)return;hangarOpen=false;root.classList.remove('hangar');preview=false;previewPart=null;$('abHangarBox').hidden=true;$('abVessels').hidden=true;$('abRotate').classList.remove('on');clearFlash();hangarTarget='main';rebuildShip(); }
 // 選砲位時，船上對應的砲位閃 3 下（顏色跟按鈕一樣）
 function flashMount(slot,i){ clearFlash();flashSel={slot,i};flashT=.9;
-  const groups=(ship.mounts[slot]||[]).filter(g=>(g.userData.mountIndex??ship.mounts[slot].indexOf(g))===i);
+  const targetShip=hangarModel();if(!targetShip)return;
+  const groups=(targetShip.mounts[slot]||[]).filter(g=>(g.userData.mountIndex??targetShip.mounts[slot].indexOf(g))===i);
   for(const g of groups){const m=new T.Mesh(new T.SphereGeometry(1.1,12,8),new T.MeshBasicMaterial({color:MC[i%MC.length],transparent:true,opacity:.55,depthTest:false}));m.renderOrder=30;g.add(m);m.position.y=.4;flashMarks.push({m,g});}
 }
 function clearFlash(){ for(const {m,g} of flashMarks){g.remove(m);m.geometry.dispose();m.material.dispose();g.visible=true;}flashMarks=[];flashT=0; }
 function flashTick(dt){ if(flashT<=0)return;flashT-=dt;const on2=Math.floor(flashT/.15)%2===0;for(const {m,g} of flashMarks){m.visible=on2;g.visible=on2||flashT<=0;}if(flashT<=0)clearFlash(); }
 const CAM_AT={hull:2.31,bow:Math.PI-.75,bridge:2.0,cargo:1.4,wing:1.9,engine:.75,main:2.31,gun:2.0,missile:1.7,paint:2.31}; // 選哪一類就轉到看得清楚的角度（船頭＝前方）
 function drawHangar(){
+  const vesselButtons=$('abVessels');vesselButtons.hidden=!A.escort?.owned;
+  $('abHangarNote').textContent=hangarTarget==='escort'?'二號船裝備限用未裝在主船上的零件；「外觀」可套用任何已擁有零件，不占用零件，也不改變能力值。':'主船裝備與外觀設定。已擁有的零件可套用為外觀；外觀不影響能力值。';
+  if(A.escort?.owned){vesselButtons.innerHTML=`<button class="btn sm ${hangarTarget==='main'?'gold':''}" data-vessel="main">🚢 ${t('主船')}</button><button class="btn sm ${hangarTarget==='escort'?'gold':''}" data-vessel="escort">🛟 ${t('二號護航船')}</button>`;
+    vesselButtons.querySelectorAll('[data-vessel]').forEach(b=>b.onclick=()=>{if(hangarTarget===b.dataset.vessel)return;hangarTarget=b.dataset.vessel;preview=false;previewPart=null;clearFlash();angle=A.yaw+2.31;mapCenter.copy(hangarTarget==='escort'&&escortShip?escortShip.model.position:ship.model.position);rebuildShip();drawHangar();});}
   const tabs=[...slots,'paint'];
   $('abSlots').innerHTML=tabs.map(s=>`<button class="btn sm ${selected===s?'gold':''}" data-s="${s}">${t(s==='paint'?'外觀配色':SLOT_N[s])}</button>`).join('');
-  $('abSlots').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{selected=b.dataset.s;if(CAM_AT[selected]!=null)angle=A.yaw+CAM_AT[selected];selectedMount=0;previewPart=null;rebuildShip();drawHangar();if(mountCounts[selected])flashMount(selected,0);});
+  $('abSlots').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{selected=b.dataset.s;if(CAM_AT[selected]!=null)angle=A.yaw+CAM_AT[selected];selectedMount=0;previewPart=null;rebuildHangarModel();drawHangar();if(mountCounts[selected])flashMount(selected,0);});
   const paint=selected==='paint';$('abParts').hidden=paint;$('abPaint').hidden=!paint;$('abHGold').textContent=fmt(G.S.gold);
   if(paint){$('abMounts').innerHTML='';drawPaint();return;}
-  const mc=mountCounts[selected];
-  $('abMounts').innerHTML=mc?Array.from({length:mc},(_,i)=>`<button class="btn sm ab-mount ${i===selectedMount?'on':''}" style="--mc:${MC[i%MC.length]}" data-m="${i}">${t('砲位 {n}',{n:i+1})}${A.equipment[selected][i]?'':' ∅'}</button>`).join('')+(A.equipment[selected].some(Boolean)?`<button class="btn sm" data-unm>⊘ ${t('卸下全部{n}',{n:t(SLOT_N[selected])})}</button>`:''):'';
-  $('abMounts').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{selectedMount=+b.dataset.m;previewPart=null;rebuildShip();drawHangar();flashMount(selected,selectedMount);});
-  const un=$('abMounts').querySelector('[data-unm]');if(un)un.onclick=()=>{for(let i=0;i<mc;i++)if(A.equipment[selected][i])equip(selected,null,i);rebuildShip();drawHangar();updateHud();};
-  const eqId=mc?A.equipment[selected][selectedMount]:A.equipment[selected];
+  const mc=mountCounts[selected],eq=hangarEq();
+  $('abMounts').innerHTML=mc?Array.from({length:mc},(_,i)=>`<button class="btn sm ab-mount ${i===selectedMount?'on':''}" style="--mc:${MC[i%MC.length]}" data-m="${i}">${t('砲位 {n}',{n:i+1})}${eq[selected][i]?'':' ∅'}</button>`).join('')+(eq[selected].some(Boolean)?`<button class="btn sm" data-unm>⊘ ${t('卸下全部{n}',{n:t(SLOT_N[selected])})}</button>`:''):'';
+  $('abMounts').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{selectedMount=+b.dataset.m;previewPart=null;rebuildHangarModel();drawHangar();flashMount(selected,selectedMount);});
+  const un=$('abMounts').querySelector('[data-unm]');if(un)un.onclick=()=>{for(let i=0;i<mc;i++)if(eq[selected][i])equipHangar(selected,null,i);rebuildShip();drawHangar();updateHud();};
+  const eqId=mc?eq[selected][selectedMount]:eq[selected];
   const lookId=skinOf(selected,selectedMount)||eqId; // 第 116 輪：現在船上看到的樣子（有套外觀就是外觀，不然就是裝備本身）
   const scrollY=$('abParts').dataset.key===selected?$('abParts').scrollTop:0;
   $('abParts').innerHTML=listOf(selected).map(id=>{
-    const owned=A.owned.includes(id),eq=eqId===id,other=mc?A.equipment[selected].indexOf(id):-1;
-    const where=other>=0&&!eq?`<small class="ab-at" style="--mc:${MC[other%MC.length]}">${t('在砲位 {n}',{n:other+1})}</small>`:'';
-    return `<article class="ab-part ${eq?'on':''}"><img src="${thumb(selected,id)}" alt=""><div><b>${pname(id)}</b><small>${statLine(id)}</small>${where}</div>
-      <div class="ab-pa"><button class="btn sm ab-look ${previewPart?.id===id?'gold':''} ${lookId===id&&!previewPart?'on':''}" data-pv="${id}">${previewPart?.id===id?'👁 '+t('預覽中'):t('外觀')+(lookId===id&&!previewPart?' <i>✔</i>':'')}</button>${eq?`<button class="btn sm" disabled>${t('已裝備')}</button>`:owned?`<button class="btn sm gold" data-eq="${id}">${other>=0?t('換過來'):t('裝備')}</button>`:`<button class="btn sm" disabled>🔒 ${t('未擁有')}</button>`}</div></article>`;
+    const owned=A.owned.includes(id),equipped=eqId===id,other=mc?eq[selected].indexOf(id):-1,available=hangarTarget==='main'?(!A.escort?.owned||!escortIds().includes(id)):(escortPartOptions(selected,eqId,selectedMount).includes(id)||(mc&&other>=0));
+    const where=hangarTarget==='main'&&A.escort?.owned&&escortIds().includes(id)?`<small class="ab-at">${t('二號船使用中')}</small>`:other>=0&&!equipped?`<small class="ab-at" style="--mc:${MC[other%MC.length]}">${t('在砲位 {n}',{n:other+1})}</small>`:hangarTarget==='escort'&&!available&&owned?`<small class="ab-at">${t('主船使用中')}</small>`:'';
+    return `<article class="ab-part ${equipped?'on':''}"><img src="${thumb(selected,id)}" alt=""><div><b>${pname(id)}</b><small>${statLine(id)}</small>${where}</div>
+      <div class="ab-pa"><button class="btn sm ab-look ${previewPart?.id===id?'gold':''} ${lookId===id&&!previewPart?'on':''}" data-pv="${id}">${previewPart?.id===id?'👁 '+t('預覽中'):t('外觀')+(lookId===id&&!previewPart?' <i>✔</i>':'')}</button>${equipped?`<button class="btn sm" disabled>${t('已裝備')}</button>`:owned&&available?`<button class="btn sm gold" data-eq="${id}">${other>=0?t('換過來'):t('裝備')}</button>`:owned?`<button class="btn sm" disabled>${t('已使用')}</button>`:`<button class="btn sm" disabled>🔒 ${t('未擁有')}</button>`}</div></article>`;
   }).join('');
   $('abParts').dataset.key=selected;$('abParts').scrollTop=scrollY;
   $('abParts').querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const id=b.dataset.pv;
     // 第 116 輪：「外觀」只換船的樣子（能力值照裝備算）；再按一次、或按裝備本身＝還原。沒擁有的只能試看，關掉機庫就變回來
-    if(A.owned.includes(id)){const cur=skinOf(selected,selectedMount),back=cur===id||id===eqId;setSkin(selected,selectedMount,back?null:id);previewPart=null;rebuildShip();drawHangar();G.game.save();
+    if(A.owned.includes(id)){const cur=skinOf(selected,selectedMount),back=cur===id||id===eqId;setSkin(selected,selectedMount,back?null:id);previewPart=null;rebuildHangarModel();drawHangar();G.game.save();
       G.UI.toast(back?t('外觀還原成裝備本身的樣子'):t('外觀套用「{n}」（只換樣子，能力值不變）',{n:pname(id)}));if(mc)flashMount(selected,selectedMount);return;}
-    previewPart=previewPart?.id===id?null:{slot:selected,id,mount:selectedMount};rebuildShip();drawHangar();
+    previewPart=previewPart?.id===id?null:{slot:selected,id,mount:selectedMount};rebuildHangarModel();drawHangar();
     if(previewPart&&!A.owned.includes(id))G.UI.toast(t('試穿預覽：還沒擁有，關掉機庫就會變回來'));});
-  $('abParts').querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{equip(selected,b.dataset.eq,selectedMount);previewPart=null;rebuildShip();drawHangar();updateHud();if(mc)flashMount(selected,selectedMount);});
+  $('abParts').querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{equipHangar(selected,b.dataset.eq,selectedMount);previewPart=null;rebuildShip();drawHangar();updateHud();if(mc)flashMount(selected,selectedMount);});
 }
 function drawPaint(){
-  const set=(k,v)=>{if(v)A.look[k]=v;else delete A.look[k];rebuildShip();drawPaint();};
-  $('abPaint').innerHTML=Object.entries(paintFields).map(([k,label],i)=>`<div class="ab-paint"><b>${t(label)}</b><div>${(i<2?bodyColors:neonColors).map(c=>`<button style="background:${c}" class="${A.look[k]===c?'on':''}" data-pk="${k}" data-pc="${c}"></button>`).join('')}<button class="btn sm" data-pk="${k}" data-pc="">${t('原色')}</button></div></div>`).join('')
-    +`<div class="ab-paint"><b>${t('材質')}</b><div>${[['', '原色'],['metal','金屬'],['matte','消光']].map(([v,n])=>`<button class="btn sm ${(A.look.finish||'')===v?'gold':''}" data-pk="finish" data-pc="${v}">${t(n)}</button>`).join('')}</div></div>`;
-  $('abPaint').querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>set(b.dataset.pk,b.dataset.pc));
+  const look=hangarLook(),set=(k,v)=>{if(v)look[k]=v;else delete look[k];rebuildHangarModel();drawPaint();};
+  $('abPaint').innerHTML=Object.entries(paintFields).map(([k,label],i)=>`<div class="ab-paint"><b>${t(label)}</b><div>${(i<2?bodyColors:neonColors).map(c=>`<button style="background:${c}" class="${look[k]===c?'on':''}" data-pk="${k}" data-pc="${c}"></button>`).join('')}<button class="btn sm" data-pk="${k}" data-pc="">${t('原色')}</button></div></div>`).join('')
+    +`<div class="ab-paint"><b>${t('材質')}</b><div>${[['', '原色'],['metal','金屬'],['matte','消光']].map(([v,n])=>`<button class="btn sm ${(look.finish||'')===v?'gold':''}" data-pk="finish" data-pc="${v}">${t(n)}</button>`).join('')}</div></div>`;
+  $('abPaint').querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{set(b.dataset.pk,b.dataset.pc);G.game.save();});
 }
 // ── 換裝／購買（機庫和 NPC 商店共用）─────────────────────────────────────
 // 武器：同一把只能在一個砲位；換到別的砲位時，兩個砲位互換
@@ -1237,6 +1263,14 @@ export function equip(slot,id,mount=0){
   else A.equipment[slot]=id;
   const after=stats(A.equipment).hp;A.hp=clamp(Math.round(ratio*after),1,after);
   if(on){rebuildShip();}G.game.save();return true;
+}
+function equipHangar(slot,id,mount=0){
+  if(hangarTarget==='main')return equip(slot,id,mount);
+  A=state();const E=A.escort;if(!E?.owned)return false;
+  const current=mountCounts[slot]?E.equipment[slot][mount]:E.equipment[slot];
+  if(id&&!escortPartOptions(slot,current,mount).includes(id)){const source=mountCounts[slot]?E.equipment[slot].indexOf(id):-1;if(source<0){G.UI.toast('零件已由主船或二號船其他位置使用');return false;}E.equipment[slot][source]=E.equipment[slot][mount];E.equipment[slot][mount]=id;}
+  else if(mountCounts[slot])E.equipment[slot][mount]=id||null;else E.equipment[slot]=id||null;
+  if(on)rebuildEscortShip();G.game.save();return true;
 }
 export function buy(id){
   A=state();const p=price(id);if(A.owned.includes(id)||G.S.gold<p)return false;
@@ -1280,7 +1314,7 @@ export function escortStore(){
         rows.push(`<label class="sky-escort-part"><span>${t(SLOT_N[slot])}</span><select data-escort-slot="${slot}"><option value="">空槽</option>${opts.map(id=>`<option value="${id}" ${id===current?'selected':''}>${pname(id)}</option>`).join('')}</select></label>`);
       }
     }
-    G.UI.modal(`<div class="sky-escort"><h2>🚢 ${t('吸貓嚕狗店長')} · 二號護航船</h2><p>護航船會跟隨主船並同步航速，與主船共用技能樹、技能解鎖與技能列。</p><div class="sky-escort-stats"><span>HP <b>${Math.round(st.hp*.7)}</b></span><span>防禦 <b>${Math.round(st.armor*.7)}</b></span><span>閃避 <b>${Math.round(st.dodge*70)}%</b></span><span>攻擊 <b>${Math.round(st.atk*.7)}</b></span><span>航速 <b>同步主船</b></span></div><p class="dim small">只可裝備已擁有且未裝在主船或二號船其他位置的零件。</p><div class="sky-escort-grid">${rows.join('')}</div><div class="mbtns"><button class="btn" data-close>返回</button></div></div>`);
+    G.UI.modal(`<div class="sky-escort"><h2>🚢 ${t('吸貓嚕狗店長')} · 二號護航船</h2><p>護航船會跟隨主船並同步航速，與主船共用技能樹、技能解鎖與技能列；開啟自動施放時，二船也會依自己的位置自動施放並各自計算冷卻。</p><div class="sky-escort-stats"><span>HP <b>${Math.round(st.hp*.7)}</b></span><span>防禦 <b>${Math.round(st.armor*.7)}</b></span><span>閃避 <b>${Math.round(st.dodge*70)}%</b></span><span>攻擊 <b>${Math.round(st.atk*.7)}</b></span><span>航速 <b>同步主船</b></span></div><p class="dim small">只可裝備已擁有且未裝在主船或二號船其他位置的零件。</p><div class="sky-escort-grid">${rows.join('')}</div><div class="mbtns"><button class="btn" data-close>返回</button></div></div>`);
     document.querySelectorAll('[data-escort-slot]').forEach(sel=>sel.addEventListener('change',()=>{
       const slot=sel.dataset.escortSlot,mount=Number(sel.dataset.escortMount),id=sel.value||null,current=mountCounts[slot]?E.equipment[slot][mount]:E.equipment[slot];
       if(id&&!escortPartOptions(slot,current,mount).includes(id)){G.UI.toast('零件已由另一艘船使用');render();return;}

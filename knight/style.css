@@ -849,6 +849,7 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 #abyss .ab-num { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 18px; color: #ffe066; text-shadow: 0 2px 0 #4a3226, 0 0 4px #000; white-space: nowrap; } #abyss .ab-num.me { color: #ff6b6b; }
 #abyss .ab-hangar { position: absolute; right: max(10px, env(safe-area-inset-right)); top: 68px; bottom: 12px; width: min(420px, 92vw); background: var(--paper); border: 4px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
 #abyss .ab-hh, #abyss .ab-hf { display: flex; justify-content: space-between; align-items: center; font-weight: 900; }
+#abyss #abVessels { padding: 3px 0; border-bottom: 1px solid #d9bf98; }
 .ab-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
 .ab-parts { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
 .ab-shop .ab-parts, .ab-skill .ab-tree { max-height: 56vh; margin-top: 8px; }

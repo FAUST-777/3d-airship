@@ -114,15 +114,15 @@ HG.init = el => {
   scene = new T.Scene(); scene.background = new T.Color(0xa7cede); scene.fog = new T.Fog(0xa7cede, 45, 85);
   camera = new T.PerspectiveCamera(38, 1, .5, 200);
   scene.add(new T.HemisphereLight(0xffffff, 0xe3e5ca, 2.4)); const sun = new T.DirectionalLight(0xfff2d6, 1.5); sun.position.set(-10, 20, 12); scene.add(sun);
-  // 船外：雲海（從舷窗、艙門看出去是天空）
-  const cloud = new T.Mesh(new T.PlaneGeometry(400, 300), new T.MeshBasicMaterial({ color: 0xbfdcea })); cloud.rotation.x = -Math.PI / 2; cloud.position.set(0, -3, -1008); scene.add(cloud);
-  // 船外雲層以單一共享材質快速掠過，避免每幀建立新幾何或貼圖。
+  // 雲團放在船殼左右舷窗外，艙內地板與家具不會被雲遮住。
+  const cloud = new T.Mesh(new T.PlaneGeometry(400, 300), new T.MeshBasicMaterial({ color: 0xbfdcea })); cloud.rotation.x = -Math.PI / 2; cloud.position.set(0, -7, -1008); scene.add(cloud);
+  // 舷窗外的雲層共用幾何與材質，沿船身快速掠過，不逐幀建立物件。
   cloudGeo = new T.SphereGeometry(1, 8, 5); cloudMat = new T.MeshBasicMaterial({ color: 0xf5fcff, transparent: true, opacity: .38, depthWrite: false });
-  for (let i = 0; i < 18; i++) {
-    const bank = new T.Group(); bank.position.set(-150 + i * 18, 4 + (i % 3) * 1.8, -1028 + (i % 5) * 9);
+  for (let i = 0; i < 24; i++) {
+    const side = i % 2 ? 1 : -1, bank = new T.Group(); bank.position.set(side * (57 + (i % 3) * 3), 1.5 + (i % 4) * 1.25, -1039 + Math.floor(i / 2) * 5.4);
     const r = 5 + (i % 4) * 1.4;
-    for (let j = 0; j < 4; j++) { const puff = new T.Mesh(cloudGeo, cloudMat); puff.position.set((j - 1.5) * r * .7, (j % 2) * .35, (j % 3 - 1) * r * .18); puff.scale.set(r * .8, 1.25, r * .42); bank.add(puff); }
-    bank.userData.speed = 24 + (i % 5) * 5; cloudBanks.push(bank); scene.add(bank);
+    for (let j = 0; j < 4; j++) { const puff = new T.Mesh(cloudGeo, cloudMat); puff.position.set(side * (j - 1.5) * r * .7, (j % 2) * .35, (j % 3 - 1) * r * .18); puff.scale.set(r * .8, 1.25, r * .42); bank.add(puff); }
+    bank.userData.speed = 24 + (i % 5) * 5; bank.userData.side = side; cloudBanks.push(bank); scene.add(bank);
   }
   G.NA.build();
   const PL = G.NA.PLACES;
@@ -151,7 +151,7 @@ const tv = new T.Vector3();
 let animT = 0;
 HG.tick = dt => {
   if (!HG.on || !renderer) return;
-  for (const b of cloudBanks) { b.position.x += b.userData.speed * dt; if (b.position.x > 175) b.position.x = -175; }
+  for (const b of cloudBanks) { b.position.z += b.userData.speed * dt; if (b.position.z > -972) b.position.z = -1044; }
   let moving = false;
   const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), kz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
   const sp = 21 * dt; // 走路速度 +200%
