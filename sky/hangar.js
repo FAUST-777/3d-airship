@@ -92,8 +92,8 @@ function talk(k) {
   if (k === 'exit') { G.UI.modal(`<h2>🚀 ${t('出航')}</h2><p>${t('打開艙門，飛空艇隨時可以出發。')}</p><div class="mbtns">${close()}<button class="btn gold" data-hg="start">🌊 ${t('開始下潛')}</button></div>`); return; }
   if (k.startsWith('abSq_')) { say(k, '🚓 ' + t(sqName(k.slice(5))) + '・' + t('機殼99課'), ['機殼99課奉命隨艦護航。', '深淵裡要是有什麼東西敢靠近這艘船……就讓它嚐嚐 99 課的厲害。', '（草刈肉子按了按耳邊的通訊器。）', '潛艇的性能，99 課可以幫你調校。'], close() + `<button class="btn gold" data-hg="upg">🔧 ${t('潛艇性能優化')}</button>`); return; }
   if (k === 'abShop') {
-    const bought = !!G.S.abyss?.escort?.owned;
-    say('abShop', '🚢 ' + t('吸貓嚕狗店長'), ['你好呀～我最近在整理一艘新的護航飛船！', '買下後它會跟著主船一起出航，船件可以用你沒有裝在主船上的庫存零件來配置。'], `<button class="btn" data-close>${t('下次一定')}</button><button class="btn gold" data-hg="escort">${bought ? '🛠 管理二號護航船' : '🚢 購買二號護航船'}</button>`);
+    const bought = !!(G.S.abyss?.escort?.owned||G.S.abyss?.third?.owned);
+    say('abShop', '🚢 ' + t('吸貓嚕狗店長'), ['你好呀～我最近在整理新的護航飛船！', '買下後它們會跟著主船一起出航；2、3 號船共用裝備設定，外觀可以分開調整。'], `<button class="btn" data-close>${t('下次一定')}</button><button class="btn gold" data-hg="escort">${bought ? '🛠 管理 2、3 號船' : '🚢 購買護航船'}</button>`);
     return;
   }
   const T_ = G.NA.TALK[k]; if (!T_) return;
