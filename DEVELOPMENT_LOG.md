@@ -60,3 +60,7 @@
 - 做法：`python3 tools/sync_knight.py ~/meowoof-knights`（abyss/、knight/、lang/、sky/gen-ship.js 全部換成騎士 4f541fd）。艦隊規則因此變成：2～6 號船（key escort／third／ship4／ship5／ship6）零件武器永遠同本船、只有外觀不同；能力 60%，店長強化 15 階到 90%；一艘 💰777,777；跟隨位置固定 FLEET_SPOT；重新下潛滿血出現在身邊；各自召喚無人艇。同時帶過來：深海屠夫 ×3、海盜航母（無飛彈、排隊、第 5 次帶屠夫）、深度海盜加量、航母／屠夫 +666m、外觀紀錄、手機艦隊 HP 摺疊、土司透明＋手機最多 2 則。
 - sky/hangar.js：店長對話照騎士版（打造艦隊）。sky/shim.js：舊存檔 fourth／fifth／sixth 轉成 ship4～6，刪掉 formation。index.html 版本號全部 s9。
 - 驗證：scratchpad mk/tair9.js（file://，0 page error）：舊存檔 4 號船轉換成功、陣形拿掉；店長頁沒有陣形選擇、買 3 艘＋強化 15 次扣 64,933,331；下潛 HUD 5 條艦隊血條；航母打倒 +666m。
+
+## 第 10 輪（2026-12-02）
+- 需求：全部遊戲的作者其他遊戲推薦互相連結，並依指定優先順序排列；貓狗商店使用第 2 版網址。
+- 調整推薦清單與設定介面，列出目前遊戲以外的六款作品。

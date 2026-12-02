@@ -84,7 +84,7 @@ UI.settings = () => {
     <div class="krow"><b>💾 ${t('存檔')}</b><div class="chips"><button class="btn sm" data-set="export">⬇ ${t('匯出存檔')}</button><button class="btn sm" data-set="import">⬆ ${t('匯入存檔')}</button><button class="btn sm" data-set="reset">🗑 ${t('重新開始')}</button></div></div>
     <div class="krow"><b>🔮 ${t('神秘模式')}</b><div class="chips"><button class="btn sm" data-set="secret">${t('輸入神秘代碼')}</button></div></div>
     <p class="dim small">${t('浮空國度：玩法、船件、技能、NPC、美術都來自《貓狗裝盔甲》的新鸚鵡螺號，只是改在天空與浮空島之間航行。')}</p>
-    <div class="mbtns"><button class="btn gold" data-close>${t('關閉')}</button></div>`);
+    <div class="ogames"><div class="oglabel">🎮 ${t('作者其他遊戲')}</div><div class="oglist"><a class="oglink" href="https://meowoof-knights.vercel.app" target="_blank" rel="noopener noreferrer">🛡️ ${t('貓狗裝盔甲')}</a><a class="oglink" href="https://meowoof-shop-2.vercel.app" target="_blank" rel="noopener noreferrer">🐱 ${t('喵汪星人吸貓擼狗店')}</a><a class="oglink" href="https://star-freight-game.vercel.app" target="_blank" rel="noopener noreferrer">🚀 ${t('星際貨運')}</a><a class="oglink" href="https://maldives-before-i-die.vercel.app" target="_blank" rel="noopener noreferrer">🏝️ ${t('死前去一趟馬爾地夫')}</a><a class="oglink" href="https://zombie-king.vercel.app" target="_blank" rel="noopener noreferrer">🧟 ${t('殭屍之王')}</a><a class="oglink" href="https://sky-rift-idle.vercel.app" target="_blank" rel="noopener noreferrer">☁️ ${t('天空裂洞物語')}</a></div></div><div class="mbtns"><button class="btn gold" data-close>${t('關閉')}</button></div>`);
 };
 document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { UI.closeModal(); return; }
