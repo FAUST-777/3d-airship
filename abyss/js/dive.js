@@ -44,16 +44,19 @@ export function state(){
   }
   A.owned=[...new Set([...(A.owned||[]),...Object.values(starters)])].filter(id=>parts[id]);
   A.look=A.look||{}; A.escort=A.escort&&typeof A.escort==='object'?A.escort:{owned:false}; A.third=A.third&&typeof A.third==='object'?A.third:{owned:false};
-  const used=new Set(equipmentIds(A.equipment));
+  const fleetOwner=FLEET_KEYS.find(key=>A[key].owned),fleetEquipment=fleetOwner?(A[fleetOwner].equipment||newEscortKit(A,equipmentIds(A.equipment))):null;
+  if(fleetEquipment){
+    const used=new Set(equipmentIds(A.equipment));
+    for(const s of slots){
+      if(mountCounts[s])fleetEquipment[s]=Array.from({length:mountCounts[s]},(_,i)=>{const id=fleetEquipment[s]?.[i];if(!parts[id]||used.has(id))return null;used.add(id);return id;});
+      else{const id=fleetEquipment[s];if(!parts[id]||used.has(id))fleetEquipment[s]=null;else used.add(id);}
+    }
+    for(const key of FLEET_KEYS)if(A[key].owned)A[key].equipment=fleetEquipment;
+  }
   for(const key of FLEET_KEYS){const E=A[key];if(!E.owned)continue;
-    if(!E.equipment)E.equipment=newEscortKit(A,used);
     E.skin=E.skin&&typeof E.skin==='object'&&!Array.isArray(E.skin)?E.skin:{};
     E.look=E.look&&typeof E.look==='object'?E.look:{...A.look};
     E.skillCd=E.skillCd&&typeof E.skillCd==='object'?E.skillCd:{};
-    for(const s of slots){
-      if(mountCounts[s])E.equipment[s]=Array.from({length:mountCounts[s]},(_,i)=>{const id=E.equipment[s]?.[i];if(!parts[id]||used.has(id))return null;used.add(id);return id;});
-      else{const id=E.equipment[s];if(!parts[id]||used.has(id))E.equipment[s]=null;else used.add(id);}
-    }
   }
   A.best=A.best||0; A.depth=A.depth||0; A.skills=A.skills||{}; A.upg=A.upg||{}; A.log=A.log||[];
   A.treesOn=(A.treesOn||[]).filter(x=>SD.TREES.some(tr=>tr.id===x)); A.spBought=A.spBought||0; if(A.autoCast==null)A.autoCast=true;
@@ -383,7 +386,7 @@ function syncShip(moving,sway){
   for(const [i,jet] of ship.jets.entries())jet.scale.y=0.83+moving*0.7+Math.sin(elapsed*13+i*1.4)*0.13;
   for(const e of ship.eyes)e.position.x=e.userData.eye.x+Math.sin(elapsed*1.4)*e.userData.eye.amp; // 夜梟的單眼左右掃視
 }
-function fleetIds(except=null){return FLEET_KEYS.filter(key=>key!==except&&A?.[key]?.owned).flatMap(key=>equipmentIds(A[key].equipment));}
+function fleetIds(){return FLEET_KEYS.filter(key=>A?.[key]?.owned).flatMap(key=>equipmentIds(A[key].equipment));}
 function equipmentIds(eq){return Object.values(eq||{}).flatMap(v=>Array.isArray(v)?v:[v]).filter(Boolean);}
 function rebuildFleetShip(key){
   if(!scene)return;
@@ -1228,7 +1231,7 @@ function flashTick(dt){ if(flashT<=0)return;flashT-=dt;const on2=Math.floor(flas
 const CAM_AT={hull:2.31,bow:Math.PI-.75,bridge:2.0,cargo:1.4,wing:1.9,engine:.75,main:2.31,gun:2.0,missile:1.7,paint:2.31}; // 選哪一類就轉到看得清楚的角度（船頭＝前方）
 function drawHangar(){
   const vesselButtons=$('abVessels'),hasFleet=FLEET_KEYS.some(key=>A[key]?.owned);vesselButtons.hidden=!hasFleet;
-  $('abHangarNote').textContent=hangarTarget==='main'?'主船裝備與外觀設定。已擁有的零件可套用為外觀；外觀不影響能力值。':`${FLEET_NAME[hangarTarget]}裝備限用其他船未使用的零件；外觀可套用任何已擁有零件，不占用零件或改變能力值。`;
+  $('abHangarNote').textContent=hangarTarget==='main'?'主船裝備與外觀設定。已擁有的零件可套用為外觀；外觀不影響能力值。':`二、三號船共用同一份裝備；在任一艘調整都會同步。外觀可各自設定，且不占用零件或改變能力值。`;
   if(hasFleet){vesselButtons.innerHTML=`<button class="btn sm ${hangarTarget==='main'?'gold':''}" data-vessel="main">🚢 ${t('主船')}</button>`+FLEET_KEYS.filter(key=>A[key]?.owned).map(key=>`<button class="btn sm ${hangarTarget===key?'gold':''}" data-vessel="${key}">🛟 ${t(FLEET_NAME[key])}</button>`).join('');
     vesselButtons.querySelectorAll('[data-vessel]').forEach(b=>b.onclick=()=>{if(hangarTarget===b.dataset.vessel)return;hangarTarget=b.dataset.vessel;preview=false;previewPart=null;clearFlash();angle=A.yaw+2.31;mapCenter.copy(fleetModel(hangarTarget).model.position);rebuildShip();drawHangar();});}
   const tabs=[...slots,'paint'];
@@ -1283,7 +1286,7 @@ function equipHangar(slot,id,mount=0){
   const current=mountCounts[slot]?E.equipment[slot][mount]:E.equipment[slot];
   if(id&&!fleetPartOptions(slot,current,mount,hangarTarget).includes(id)){const source=mountCounts[slot]?E.equipment[slot].indexOf(id):-1;if(source<0){G.UI.toast('零件已由其他船使用');return false;}E.equipment[slot][source]=E.equipment[slot][mount];E.equipment[slot][mount]=id;}
   else if(mountCounts[slot])E.equipment[slot][mount]=id||null;else E.equipment[slot]=id||null;
-  if(on)rebuildFleetShip(hangarTarget);G.game.save();return true;
+  if(on)for(const key of FLEET_KEYS)if(A[key]?.owned)rebuildFleetShip(key);G.game.save();return true;
 }
 export function buy(id){
   A=state();const p=price(id);if(A.owned.includes(id)||G.S.gold<p)return false;
@@ -1300,7 +1303,6 @@ function newEscortKit(state=A,alreadyUsed=null){
 }
 function fleetPartOptions(slot,current,mount,key){
   const used=new Set(equipmentIds(A.equipment));
-  for(const other of FLEET_KEYS){if(other===key||!A[other]?.owned)continue;for(const id of equipmentIds(A[other].equipment))used.add(id);}
   const E=A[key];for(const s of slots){if(mountCounts[s])E.equipment[s].forEach((id,i)=>{if(s!==slot||i!==mount)if(id)used.add(id);});else if(s!==slot&&E.equipment[s])used.add(E.equipment[s]);}
   return sample[slot].filter(id=>A.owned.includes(id)&&!used.has(id));
 }
@@ -1308,18 +1310,18 @@ export function escortStore(){
   A=state();
   const render=()=>{
     const st=stats(A.equipment),sections=FLEET_KEYS.map(key=>{
-      const E=A[key];if(!E?.owned)return `<div class="sky-escort-card"><h3>🛟 ${FLEET_NAME[key]}</h3><p>價格 💰 ${fmt(ESCORT_COST)}；跟隨主船、同步航速，能力與武裝為主船規格的 70%。技能列共用，自動施放及復活邏輯相同。</p><button class="btn gold" data-fleet-buy="${key}" ${G.S.gold<ESCORT_COST?'disabled':''}>購買${FLEET_NAME[key]}</button></div>`;
+      const E=A[key];if(!E?.owned)return `<div class="sky-escort-card"><h3>🛟 ${FLEET_NAME[key]}</h3><p>價格 💰 ${fmt(ESCORT_COST)}；跟隨主船、同步航速，能力與武裝為主船規格的 70%。二、三號船共用裝備設定，但外觀可分開調整。</p><button class="btn gold" data-fleet-buy="${key}" ${G.S.gold<ESCORT_COST?'disabled':''}>購買${FLEET_NAME[key]}</button></div>`;
       const rows=[];for(const slot of slots){if(mountCounts[slot])for(let i=0;i<mountCounts[slot];i++){const current=E.equipment[slot][i],opts=fleetPartOptions(slot,current,i,key);rows.push(`<label class="sky-escort-part"><span>${t(SLOT_N[slot])} ${i+1}</span><select data-fleet-key="${key}" data-fleet-slot="${slot}" data-fleet-mount="${i}"><option value="">空砲位</option>${opts.map(id=>`<option value="${id}" ${id===current?'selected':''}>${pname(id)}</option>`).join('')}</select></label>`);}else{const current=E.equipment[slot],opts=fleetPartOptions(slot,current,-1,key);rows.push(`<label class="sky-escort-part"><span>${t(SLOT_N[slot])}</span><select data-fleet-key="${key}" data-fleet-slot="${slot}"><option value="">空槽</option>${opts.map(id=>`<option value="${id}" ${id===current?'selected':''}>${pname(id)}</option>`).join('')}</select></label>`);}}
       return `<details class="sky-escort-card" open><summary>🛟 ${FLEET_NAME[key]}　HP ${Math.round(st.hp*.7)} · 防禦 ${Math.round(st.armor*.7)} · 閃避 ${Math.round(st.dodge*70)}% · 攻擊 ${Math.round(st.atk*.7)}</summary><div class="sky-escort-grid">${rows.join('')}</div></details>`;
     }).join('');
-    G.UI.modal(`<div class="sky-escort"><h2>🚢 ${t('吸貓嚕狗店長')} · 護航船隊</h2><p>每艘護航船會跟隨主船並同步航速，共用技能樹、技能列；自動施放時各自施放並計算冷卻。船件只能使用已擁有且未由其他船使用的零件。</p>${sections}<div class="mbtns"><button class="btn" data-close>返回</button></div></div>`);
+    G.UI.modal(`<div class="sky-escort"><h2>🚢 ${t('吸貓嚕狗店長')} · 護航船隊</h2><p>每艘護航船會跟隨主船並同步航速，共用技能樹、技能列；自動施放時各自施放並計算冷卻。二、三號船共用同一套裝備，外觀可分別設定；船件不可與主船重複。</p>${sections}<div class="mbtns"><button class="btn" data-close>返回</button></div></div>`);
     document.querySelectorAll('[data-fleet-buy]').forEach(button=>button.addEventListener('click',()=>{
-      const key=button.dataset.fleetBuy,E=A[key];if(E.owned||G.S.gold<ESCORT_COST)return;G.S.gold-=ESCORT_COST;E.owned=true;E.equipment=newEscortKit(A,[...equipmentIds(A.equipment),...fleetIds(key)]);E.hp=Math.max(1,Math.round(st.hp*.7));E.max=E.hp;E.respawn=0;E.skillCd={};rebuildFleetShip(key);G.game.save();G.UI.hud();render();
+      const key=button.dataset.fleetBuy,E=A[key];if(E.owned||G.S.gold<ESCORT_COST)return;const existing=FLEET_KEYS.find(other=>A[other]?.owned);G.S.gold-=ESCORT_COST;E.owned=true;E.equipment=existing?A[existing].equipment:newEscortKit(A,[...equipmentIds(A.equipment)]);E.hp=Math.max(1,Math.round(st.hp*.7));E.max=E.hp;E.respawn=0;E.skillCd={};rebuildFleetShip(key);G.game.save();G.UI.hud();render();
     }));
     document.querySelectorAll('[data-fleet-slot]').forEach(sel=>sel.addEventListener('change',()=>{
       const key=sel.dataset.fleetKey,E=A[key],slot=sel.dataset.fleetSlot,mount=Number(sel.dataset.fleetMount),id=sel.value||null,current=mountCounts[slot]?E.equipment[slot][mount]:E.equipment[slot];
       if(id&&!fleetPartOptions(slot,current,mount,key).includes(id)){G.UI.toast('零件已由其他船使用');render();return;}
-      if(mountCounts[slot])E.equipment[slot][mount]=id;else E.equipment[slot]=id;rebuildFleetShip(key);G.game.save();render();
+      if(mountCounts[slot])E.equipment[slot][mount]=id;else E.equipment[slot]=id;for(const fleetKey of FLEET_KEYS)if(A[fleetKey]?.owned)rebuildFleetShip(fleetKey);G.game.save();render();
     }));
   };
   render();
