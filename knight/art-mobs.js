@@ -174,6 +174,14 @@ const bossAttacks = {
   angler:     ['snap',    'glint',  .76, .37, 13, '#ffba4c', '#fff5a8'],
   golem:      ['swing',   'slash',  .78, .45, 15, '#d7ccc8', '#fff8e1'], // 第 84 輪：遠古遺跡
   cwhale:     ['pulse',   'bubble', .84, .50, 14, '#ab47bc', '#f3e5f5'],
+  kcSuccubusQueen: ['cast', 'rune', .80, .38, 14, '#e84d9b', '#ffd0ee'],
+  kcGhoulKing: ['slam', 'ground', .72, .76, 16, '#8caa67', '#eff3ad'],
+  kcMountedDarkMage: ['cast', 'bolt', .83, .34, 14, '#a54bff', '#e8c7ff'],
+  kcBullBoneWolf: ['claw', 'slash', .77, .52, 15, '#d65452', '#ffe3aa'],
+  kcCthulhuOctopus: ['pulse', 'bubble', .80, .48, 16, '#45c9bd', '#c6fff3'],
+  kcCorpseSpider: ['slam', 'ground', .78, .9, 14, '#b7a8ff', '#eef0ff'], // 第 132 輪：凱莫堡周邊三王
+  kcTwinWolf: ['swing', 'slash', .75, .4, 15, '#c8cfd6', '#ffffff'],
+  kcSkullCrab: ['claw', 'spark', .86, .68, 13, '#ff8f1f', '#ffd23f'],
 };
 const attackMotion = {
   // Forward shift, vertical shift, then movement concentrated in the upper/front section.
@@ -247,7 +255,7 @@ function bossAttackFrame(id, f, poseTime) {
 // Regional art adds fallback drawings. Approved boss sprites always take priority.
 A.registerMobArt = drawings => Object.assign(MOB, drawings);
 A.mob = (id, f = 0, pose = 'idle', poseTime) =>
-  (pose === 'attack' && bossAttackFrame(id, f, poseTime)) || animatedBoss(id, f, pose, poseTime) || paintedMob(id, f % 2) || (MOB[id] || MOB.slime)(f % 2);
+  (pose === 'attack' && bossAttackFrame(id, f, poseTime)) || animatedBoss(id, f, pose, poseTime) || paintedMob(id, f % 2) || (MOB[id] || MOB.slime)(f % 2, pose, poseTime);
 
 // 遠程子彈
 A.orb = col => mk('orb' + col, 8, 8, g => { blob(g, 4, 4, 3, 3, col); px(g, 3, 3, 2, 2, '#fff'); }, null);

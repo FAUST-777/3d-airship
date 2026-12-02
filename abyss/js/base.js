@@ -12,9 +12,9 @@ const CELL = 6, ISLE_R = 40, TOP = 1.2, GRID = 6, LAB_R = 1; // 格子 6 公尺�
 export const TYPES = {
   msl:   { n: '飛彈砲台', icon: '🚀', tiers: [{ cost: 8000, hp: 1300, dmg: 70, rng: 55, cd: 2.4, k: 2 }, { cost: 20000, hp: 2200, dmg: 120, rng: 65, cd: 2.2, k: 3 }, { cost: 45000, hp: 3400, dmg: 190, rng: 75, cd: 2, k: 4 }], desc: '發射飛彈，射程遠' },
   gun:   { n: '主砲砲台', icon: '💥', tiers: [{ cost: 7000, hp: 1500, dmg: 130, rng: 45, cd: 1.8, k: 1 }, { cost: 18000, hp: 2600, dmg: 230, rng: 50, cd: 1.6, k: 2 }, { cost: 40000, hp: 4000, dmg: 380, rng: 56, cd: 1.4, k: 3 }], desc: '單發高傷害，射程中等' },
-  drone: { n: '無人艇工廠', icon: '🛸', cost: 30000, hp: 2200, desc: '一直列印無人艇（最多 3 艘）' },
-  mine:  { n: '水雷工廠', icon: '💣', cost: 22000, hp: 1800, desc: '在島的周圍布水雷（最多 8 顆）' },
-  fleet: { n: '艦隊工廠', icon: '⚓', cost: 60000, hp: 3000, desc: '建造一艘「鸚鵡螺-量產機」（體型 -15%）' },
+  drone: { n: '無人艇工廠', icon: '🛸', cost: 30000, hp: 2200, desc: '最多 3 艘無人艇；每艘每 5 秒為一名友方單位恢復 12% HP，不限距離' },
+  mine:  { n: '水雷工廠', icon: '💣', cost: 22000, hp: 1800, desc: '在島外環布水雷（最多 8 顆；布置圈向外擴大 15 公尺）' },
+  fleet: { n: '艦隊工廠', icon: '⚓', cost: 60000, hp: 3000, desc: '建造鸚鵡螺－量產機；複製本船全部武裝與移速，固定鯨魚堡壘被動與三項主動技能' },
   gas:   { n: '天然氣開採場', icon: '⛽', cost: 25000, hp: 1600, desc: '不在線上也會產生罐罐（每小時 3 罐，最多存 24 小時）' },
   merc:  { n: '傭兵碉堡', icon: '🚓', cost: 40000, hp: 3600, desc: '召喚機殼99課的兩位隊員一起守島' },
   lab:   { n: '防禦工事研究院', icon: '🔬', cost: 35000, hp: 1800, desc: '全部建築 HP +25%、防禦 +8%（最多 3 座有效；建築沒有閃避）' },
@@ -69,10 +69,56 @@ export function createBase(C) {
   }
   function buildIsle() {
     isle = new T.Group();
-    add(isle, new T.CylinderGeometry(ISLE_R, ISLE_R - 8, 14, 48), M('#4b5b5a'), 0, TOP - 7.05, 0);                  // 岩壁
+    // 岩土改為層理明顯的倒三角島錐，保留上方建造平台的原尺寸。
+    const layers = [
+      { y: TOP - 1.2, r: ISLE_R + .4, c: '#59645e' },
+      { y: TOP - 5.5, r: ISLE_R - 4, c: '#485653' },
+      { y: TOP - 12, r: ISLE_R - 12, c: '#35494a' },
+      { y: TOP - 20, r: ISLE_R - 22, c: '#293c42' },
+      { y: TOP - 28, r: 3.2, c: '#202f39' },
+      { y: TOP - 31, r: .18, c: '#17252f' },
+    ];
+    for (let i = 0; i < layers.length - 1; i++) {
+      const a = layers[i], b = layers[i + 1];
+      add(isle, new T.CylinderGeometry(a.r, b.r, a.y - b.y, 48, 1, false), M(a.c), 0, (a.y + b.y) / 2, 0);
+      add(isle, new T.TorusGeometry(a.r + .12, i < 2 ? .38 : .26, 6, 56), M(i % 2 ? '#79806d' : '#987a56'), 0, a.y - .08, 0, Math.PI / 2);
+    }
     add(isle, new T.CylinderGeometry(ISLE_R + .2, ISLE_R + .2, .3, 48), new T.MeshStandardMaterial({ map: sandTex(), roughness: .95 }), 0, TOP - .15, 0); // 沙地
-    for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + (i % 3) * .1, r = ISLE_R - .5 + (i % 4); const rk = add(isle, new T.DodecahedronGeometry(2 + (i % 5) * .5, 0), M(i % 2 ? '#56656a' : '#3f4d52'), Math.cos(a) * r, TOP - 1.5 - (i % 3), Math.sin(a) * r); rk.scale.y = .6; }
-    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + .3, r = ISLE_R - 3; const cc = ['#ff7a9a', '#ffb74d', '#9575cd', '#4dd0e1'][i % 4]; for (let j = 0; j < 3; j++) tube(isle, [Math.cos(a) * r, TOP - .1, Math.sin(a) * r], [Math.cos(a) * r + (j - 1) * .5, TOP + 1 + j * .3, Math.sin(a) * r + .3], .16, cc); }
+    // 火山岩露頭、金屬加固箍與鉚釘沿島緣分布，將人工基地嵌入天然岩層。
+    for (let i = 0; i < 34; i++) {
+      const a = i / 34 * Math.PI * 2 + (i % 3) * .1, r = ISLE_R - .6 + (i % 4), y = TOP - 1.4 - (i % 4) * .8;
+      const rk = add(isle, new T.DodecahedronGeometry(1.7 + (i % 5) * .55, 0), M(i % 2 ? '#56656a' : '#3f4d52'), Math.cos(a) * r, y, Math.sin(a) * r);
+      rk.scale.set(.85 + (i % 3) * .15, .6 + (i % 4) * .18, 1.05);
+      rk.rotation.set((i % 5) * .13, a, (i % 4) * .11);
+      const bolt = add(isle, new T.SphereGeometry(.25, 8, 6), M('#c39251'), Math.cos(a) * (ISLE_R - 1), TOP - 1, Math.sin(a) * (ISLE_R - 1));
+      bolt.scale.set(1.35, .75, 1.35);
+    }
+    // 島緣與水下岩壁長出成簇珊瑚；亮色枝體、珠光端點和散落藤壺增加近景層次。
+    const reef = ['#ff7a9a', '#ffb74d', '#9575cd', '#4dd0e1', '#68d6a0'];
+    for (let i = 0; i < 25; i++) {
+      const a = i / 25 * Math.PI * 2 + .17, r = ISLE_R - 2 + (i % 3) * 1.2;
+      const root = new T.Group(); root.position.set(Math.cos(a) * r, TOP - 1.2 - (i % 4) * 1.1, Math.sin(a) * r); root.rotation.y = -a; isle.add(root);
+      const color = reef[i % reef.length], coralM = M(color), pearl = E(color, .48), branchCount = 4 + i % 4;
+      for (let j = 0; j < branchCount; j++) {
+        const side = (j - (branchCount - 1) / 2) * .36, h = 1.8 + ((i * 7 + j * 3) % 6) * .42;
+        tube(root, [0, 0, 0], [side, h, .14 * (j % 2 ? 1 : -1)], .12 + (j % 2) * .035, coralM);
+        add(root, new T.SphereGeometry(.19, 8, 6), pearl, side, h, .14 * (j % 2 ? 1 : -1));
+      }
+      for (let j = 0; j < 3; j++) {
+        const shell = add(root, new T.DodecahedronGeometry(.36 + .12 * j, 0), M(j % 2 ? '#d3b77b' : '#627b79'), (j - 1) * .55, .18, .34);
+        shell.scale.y = .65;
+      }
+    }
+    // 垂掛的珊瑚與海綿沿倒錐下半段錯落生長，強化俯視和遠景輪廓。
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * Math.PI * 2, y = TOP - 8 - (i % 5) * 3.2, r = ISLE_R - 8 - (i % 5) * 5.4;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, c = reef[(i + 2) % reef.length];
+      for (let j = 0; j < 3; j++) {
+        const h = 1.3 + ((i + j) % 4) * .55, dx = (j - 1) * .35;
+        tube(isle, [x, y, z], [x + dx, y - h, z + .3], .11, c);
+        add(isle, new T.SphereGeometry(.17, 7, 5), E(c, .55), x + dx, y - h, z + .3);
+      }
+    }
     // 碼頭：在島的下方（靠鏡頭那一邊）
     box(isle, 6, .5, 9, '#7a5a3a', 0, TOP - .4, -ISLE_R - 3);
     scene.add(isle);
@@ -89,7 +135,93 @@ export function createBase(C) {
   }
 
   // ── 建築模型 ────────────────────────────────────────────────────
-  const TIER_C = ['#7d8a8f', '#b07a3c', '#3a3540'], TIER_E = ['#9fe8ff', '#ffd23f', '#ff4060'];
+  const TIER_C = ['#68624e', '#95613a', '#38333a'], TIER_E = ['#78d9e2', '#ffd06a', '#ff6670'];
+  function steampunkTrim(g, type) {
+    const lab = type === 'mainLab', half = lab ? 7.9 : type === 'msl' || type === 'gun' ? 2.65 : 2.85;
+    const h = lab ? 7.5 : type === 'gas' || type === 'fleet' ? 4.2 : 3.2;
+    const brass = M('#bd9259'), dark = M('#343c40'), blue = E('#6de7e2', .75), amber = E('#ffb84c', .7);
+    // 外露的銅管、接頭、卡箍與角落鉚釘，統一九款建築的蒸汽機械語彙。
+    for (const s of [-1, 1]) {
+      const x = s * (half - .32);
+      tube(g, [x, .3, -half + .28], [x, h, -half + .28], lab ? .24 : .14, brass);
+      for (const y of lab ? [1.1, 4.1, 7.2] : [1, h - .45]) {
+        const band = add(g, new T.TorusGeometry(lab ? .28 : .18, .075, 5, 10), dark, x, y, -half + .28, Math.PI / 2);
+        band.scale.set(1, 1, 1.5);
+      }
+      for (const z of [-half + .3, half - .3]) {
+        const bolt = add(g, new T.SphereGeometry(.16, 8, 6), brass, x, .3, z);
+        bolt.scale.set(1.2, .72, 1.2);
+      }
+    }
+    if (lab) {
+      // 研究院的環形觀測窗、分段裝甲與艙外冷光標記。
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2, x = Math.cos(a) * 7.04, z = Math.sin(a) * 7.04;
+        add(g, new T.TorusGeometry(.58, .13, 7, 16), brass, x, 2.45, z, Math.PI / 2, -a);
+        add(g, new T.SphereGeometry(.45, 10, 7), blue, x * 1.003, 2.45, z * 1.003);
+        for (let j = 0; j < 4; j++) add(g, new T.SphereGeometry(.075, 6, 5), dark, x + Math.cos(a) * .45, 2.45 + (j - 1.5) * .14, z + Math.sin(a) * .45);
+      }
+      for (const y of [1.35, 3.55, 5.65]) add(g, new T.TorusGeometry(7.08, .105, 6, 48), brass, 0, y, 0, Math.PI / 2);
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2, x = Math.cos(a) * 7.3, z = Math.sin(a) * 7.3;
+        add(g, new T.SphereGeometry(.17, 8, 6), i % 2 ? blue : amber, x, 4.45, z);
+      }
+      // 實驗室外側壓力錶與雙層散熱格柵。
+      const gauge = add(g, new T.TorusGeometry(.72, .13, 7, 20), brass, 7.4, 6.1, 1.7, 0, Math.PI / 2);
+      add(g, new T.CircleGeometry(.58, 16), M('#d9dfd3'), 7.4, 6.1, 1.72, 0, Math.PI / 2);
+      tube(g, [7.42, 5.75, 1.76], [7.42, 6.45, 1.76], .045, dark);
+      gauge.userData.gauge = 1;
+      for (let i = 0; i < 5; i++) box(g, 2.4, .12, .18, dark, -3.4 + i * .62, 5.3, -7.05);
+      return;
+    }
+    if (type !== 'msl' && type !== 'gun') {
+      const frameH = type === 'gas' || type === 'fleet' ? 6.7 : 4.4;
+      // 外骨架以四根銅合金柱和雙層橫樑包住設備，保留格子內佔地。
+      for (const x of [-2.45, 2.45]) for (const z of [-2.45, 2.45]) {
+        tube(g, [x * .82, .22, z * .82], [x, frameH, z], .13, brass);
+        for (const y of [1.05, frameH * .52, frameH - .22]) {
+          const ring = add(g, new T.TorusGeometry(.19, .065, 5, 10), dark, x, y, z, Math.PI / 2);
+          ring.scale.z = 1.45;
+        }
+        add(g, new T.SphereGeometry(.16, 7, 5), amber, x, .24, z);
+      }
+      for (const y of [1.1, frameH - .18]) {
+        for (const s of [-1, 1]) {
+          tube(g, [-2.45, y, s * 2.45], [2.45, y, s * 2.45], .09, dark);
+          tube(g, [s * 2.45, y, -2.45], [s * 2.45, y, 2.45], .09, dark);
+        }
+      }
+      // 可讀的維修面板：黃銅邊框、色帶和三枚不同狀態燈。
+      box(g, 1.6, .72, .12, '#28353a', 0, frameH * .68, 2.53);
+      for (let i = 0; i < 3; i++) {
+        box(g, .36, .09, .15, i === 1 ? '#c7914f' : '#3b4647', (i - 1) * .43, frameH * .72, 2.62);
+        add(g, new T.SphereGeometry(.11, 7, 5), [blue, amber, E('#ff7291', .8)][i], (i - 1) * .43, frameH * .82, 2.64);
+      }
+    }
+    // 建築正面的小型舷窗、保護框、壓力錶和狀態燈。
+    const w = type === 'msl' || type === 'gun' ? .42 : .48;
+    for (const x of [-1.55, 1.55]) {
+      add(g, new T.TorusGeometry(w, .1, 6, 14), brass, x, 1.65, half, 0, 0, 0);
+      add(g, new T.SphereGeometry(w * .72, 9, 7), blue, x, 1.65, half + .025);
+      for (let i = 0; i < 4; i++) add(g, new T.SphereGeometry(.07, 6, 5), dark, x + (i % 2 ? 1 : -1) * .3, 1.65 + (i < 2 ? .3 : -.3), half + .05);
+    }
+    const gauge = add(g, new T.TorusGeometry(.48, .11, 6, 16), brass, 0, h, half + .05);
+    add(g, new T.CircleGeometry(.36, 12), M('#d8ddd1'), 0, h, half + .065);
+    tube(g, [-.22, h - .15, half + .09], [.15, h + .12, half + .09], .035, dark);
+    gauge.userData.gauge = 1;
+    for (let i = 0; i < 3; i++) {
+      box(g, .62, .12, .16, dark, (i - 1) * .78, .62, half + .03);
+      add(g, new T.SphereGeometry(.12, 7, 5), i === 1 ? amber : blue, (i - 1) * .78, .7, half + .15);
+    }
+    // 分層護板與排氣短管，依建築類型調整位置避開原有主要結構。
+    for (const y of [.34, .58]) box(g, 4.7, .09, .12, y === .34 ? brass : dark, 0, y, -half - .02);
+    if (type !== 'fleet' && type !== 'gas') {
+      for (const s of [-1, 1]) {
+        tube(g, [s * 2.55, .8, -1.8], [s * 2.55, 2.7, -1.8], .1, brass);
+        add(g, new T.TorusGeometry(.16, .06, 5, 10), dark, s * 2.55, 2.2, -1.8, Math.PI / 2);
+      }
+    }
+  }
   function labModel() { // 蒸氣龐克海洋研究實驗室：銅色圓筒主體、玻璃穹頂、培養皿、機器吊臂、煙囪與管線、齒輪
     const g = new T.Group(), brass = M('#b78a53'), dark = M('#3f4348'), glass = new T.MeshStandardMaterial({ color: '#7fe3d0', transparent: true, opacity: .45, roughness: .1, metalness: .1 });
     cyl(g, 8, 8.6, 1.2, dark, 0, 0, 0, 24); cyl(g, 7, 7, 6, '#8a6038', 0, 1.2, 0, 24);
@@ -110,12 +242,19 @@ export function createBase(C) {
     tube(g, [-6, 9, -4], [-2, 9, -6.5], .3, '#98623b'); tube(g, [6.8, 2, -3], [6.8, 6.5, -3], .3, '#98623b');
     for (const [x, y, z, r] of [[7.2, 3.6, 2, 1.6], [7.4, 5.2, -.6, 1.1]]) { const gear = add(g, new T.TorusGeometry(r, .3, 6, 12), brass, x, y, z, 0, Math.PI / 2); gear.userData.spin = .6; }
     box(g, 3, 3.2, .4, '#2a2d35', 0, 1.2, 7.05); box(g, 3.4, .4, .6, brass, 0, 4.4, 7.1); // 大門
+    // 正門增加雙層拱框、琺瑯銘牌與門側管線。
+    add(g, new T.TorusGeometry(2.1, .2, 7, 24, Math.PI), brass, 0, 4.3, 7.18, 0, 0, Math.PI);
+    box(g, 2.2, .42, .18, dark, 0, 5.1, 7.22); box(g, 1.75, .13, .2, E('#ffcf72', .8), 0, 5.22, 7.33);
+    for (const s of [-1, 1]) { tube(g, [s * 2.4, 1.1, 7.15], [s * 2.4, 5.6, 7.15], .13, brass); for (let y = 1.5; y < 5.6; y += .75) add(g, new T.SphereGeometry(.11, 7, 5), E('#7fe6d1', .6), s * 2.4, y, 7.22); }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(g, new T.SphereGeometry(.11, 7, 5), brass, Math.cos(a) * 7.4, 3.35, Math.sin(a) * 7.4); }
+    for (const [x, z] of [[-5, 5], [5, 5], [-5, -5], [5, -5]]) { box(g, 1.2, .55, 1.2, dark, x, 0, z); add(g, new T.TorusGeometry(.48, .12, 6, 14), brass, x, .58, z, Math.PI / 2); }
+    steampunkTrim(g, 'mainLab');
     g.userData.glow = g.children.filter(m => m.material && m.material.emissive && m.material.emissiveIntensity > 1);
     return g;
   }
   function turretModel(type, tier) {
-    const g = new T.Group(), body = M(TIER_C[tier]), trim = M('#c9a24e'), s = 1 + tier * .18;
-    cyl(g, 2.2 * s, 2.5 * s, 1, '#5d6b6f', 0, 0, 0, 10); add(g, new T.TorusGeometry(2.25 * s, .1, 6, 20), trim, 0, 1, 0, Math.PI / 2);
+    const g = new T.Group(), body = M(TIER_C[tier]), trim = M('#d0a05c'), s = 1 + tier * .18;
+    cyl(g, 2.2 * s, 2.5 * s, 1, '#343a3a', 0, 0, 0, 10); add(g, new T.TorusGeometry(2.25 * s, .1, 6, 20), trim, 0, 1, 0, Math.PI / 2);
     const head = new T.Group(); head.position.y = 1.1; g.add(head); g.userData.head = head;
     if (type === 'msl') {
       box(head, 2.6 * s, 1.6 * s, 2.6 * s, body, 0, 0, 0);
@@ -128,40 +267,64 @@ export function createBase(C) {
       for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * .55 * s, b = add(head, new T.CylinderGeometry(.2 * s, .26 * s, 3.4 * s, 8), M('#2d3a40'), x, .65 * s, -1.9 * s, Math.PI / 2); add(head, new T.TorusGeometry(.24 * s, .07, 6, 10), trim, x, .65 * s, -3.6 * s); b.userData.barrel = 1; }
       add(head, new T.SphereGeometry(.38, 10, 8), E(TIER_E[tier], 1.3), 0, 1.3 * s, 0);
     }
+    steampunkTrim(g, type);
     return g;
   }
   function factoryModel(type) {
     const g = new T.Group();
     if (type === 'drone') { // 機庫：半圓頂＋天線＋紅燈
-      box(g, 5, .4, 5, '#4a5258', 0, 0, 0);
-      add(g, new T.CylinderGeometry(2.2, 2.2, 4.6, 16, 1, false, 0, Math.PI), M('#8d99a0'), 0, .4, 0, 0, 0, Math.PI / 2).position.y = .4;
+      box(g, 5, .4, 5, '#394346', 0, 0, 0);
+      add(g, new T.CylinderGeometry(2.2, 2.2, 4.6, 16, 1, false, 0, Math.PI), M('#76543a'), 0, .4, 0, 0, 0, Math.PI / 2).position.y = .4;
       box(g, 3.2, 2, .2, '#1d2228', 0, .4, 2.3); cyl(g, .08, .08, 3, '#333', 1.8, 2.4, -1.5); add(g, new T.SphereGeometry(.22, 8, 6), E('#ff5252'), 1.8, 5.5, -1.5);
+      for (const x of [-1.7, 0, 1.7]) { box(g, .12, 1.5, .12, '#bd9259', x, 1.3, 2.42); add(g, new T.SphereGeometry(.18, 8, 6), E(x ? '#6de7e2' : '#ffb84c', .8), x, 2.15, 2.5); }
+      for (const s of [-1, 1]) { tube(g, [s * 2.15, 1, -1.8], [s * 2.15, 3.2, -1.8], .12, '#bd9259'); for (let y = 1.25; y < 3; y += .4) box(g, .42, .08, .16, '#30383c', s * 2.15, y, -1.62); }
+      add(g, new T.TorusGeometry(2.25, .14, 6, 32, Math.PI), M('#bd9259'), 0, .48, 0, 0, 0, Math.PI / 2);
     } else if (type === 'mine') { // 矮圓桶＋頂上一顆刺球
-      cyl(g, 2.2, 2.4, 2, '#5b6368', 0, 0, 0); cyl(g, 2.3, 2.3, .25, '#c9a24e', 0, 2, 0);
+      cyl(g, 2.2, 2.4, 2, '#414447', 0, 0, 0); cyl(g, 2.3, 2.3, .25, '#d0a05c', 0, 2, 0);
       const ball = add(g, new T.SphereGeometry(1.1, 12, 10), M('#2c3035'), 0, 3.3, 0);
       for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(g, new T.ConeGeometry(.18, .7, 6), M('#ffd23f'), Math.cos(a) * 1.2, 3.3, Math.sin(a) * 1.2, 0, 0, -Math.PI / 2).rotation.y = -a; }
+      for (const y of [.55, 1.4, 2.05]) add(g, new T.TorusGeometry(2.27, .12, 6, 24), M(y === 1.4 ? '#273239' : '#bd9259'), 0, y, 0, Math.PI / 2);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(g, new T.SphereGeometry(.12, 7, 5), i % 3 ? E('#6de7e2', .7) : E('#ffb84c', .8), Math.cos(a) * 2.32, 1.15, Math.sin(a) * 2.32); }
+      for (const s of [-1, 1]) tube(g, [s * 1.5, .35, -1.5], [s * .8, 2.5, -.8], .11, '#bd9259');
     } else if (type === 'fleet') { // 船塢：兩道長牆＋龍門吊
-      for (const s of [-1, 1]) box(g, .8, 2.4, 5.4, '#606a70', s * 2.2, 0, 0);
-      box(g, 5.2, .3, 5.4, '#3a5a6a', 0, 0, 0);
-      for (const s of [-1, 1]) cyl(g, .18, .18, 5, '#c9a24e', s * 2.2, 2.4, -2);
-      box(g, 5, .4, .5, '#c9a24e', 0, 7, -2); tube(g, [0, 7, -2], [0, 4.4, -1], .06, '#333');
-      box(g, 1.6, .7, 3.4, '#8ea7b3', 0, .3, .6);
+      for (const s of [-1, 1]) box(g, .8, 2.4, 5.4, '#454645', s * 2.2, 0, 0);
+      box(g, 5.2, .3, 5.4, '#4a4138', 0, 0, 0);
+      for (const s of [-1, 1]) cyl(g, .18, .18, 5, '#d0a05c', s * 2.2, 2.4, -2);
+      box(g, 5, .4, .5, '#d0a05c', 0, 7, -2); tube(g, [0, 7, -2], [0, 4.4, -1], .06, '#34383a');
+      box(g, 1.6, .7, 3.4, '#6b5540', 0, .3, .6);
+      for (const s of [-1, 1]) { const wheel = add(g, new T.TorusGeometry(.58, .16, 6, 14), M('#bd9259'), s * 2.2, 6.72, -2, Math.PI / 2); wheel.userData.spin = s * .5; add(g, new T.SphereGeometry(.16, 8, 6), E('#ffb84c', .8), s * 2.2, 6.72, -2); }
+      for (let i = 0; i < 7; i++) box(g, .5, .09, .12, i % 2 ? '#30363a' : '#f0b94b', -1.6 + i * .52, .23, 2.68);
+      for (const s of [-1, 1]) { add(g, new T.SphereGeometry(.17, 8, 6), E('#6de7e2', .9), s * 2.2, .65, 2.3); tube(g, [s * 2.2, .5, 2.15], [s * 2.2, 1.6, 2.15], .1, '#bd9259'); }
     } else if (type === 'gas') { // 鑽油井架（格子塔）＋火焰
       for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) tube(g, [x, 0, z], [x * .25, 7.5, z * .25], .14, '#a0522d');
       for (let y = 1.5; y < 7; y += 1.5) { const r = 1.6 * (1 - y / 7.5 * .75); for (const [a, b] of [[[-r, -r], [r, -r]], [[r, -r], [r, r]], [[r, r], [-r, r]], [[-r, r], [-r, -r]]]) tube(g, [a[0], y, a[1]], [b[0], y, b[1]], .07, '#c97b3a'); }
       cyl(g, 1.4, 1.6, 1.2, '#5b6368', 2.2, 0, 2.2); const fl = add(g, new T.ConeGeometry(.45, 1.6, 8), E('#ffa53c', 2), 0, 8.4, 0); fl.userData.flame = 1;
+      cyl(g, 1.55, 1.75, 3.5, '#4a5153', -2.7, 0, 2.5); add(g, new T.TorusGeometry(1.58, .15, 6, 20), M('#bd9259'), -2.7, 1.2, 2.5, Math.PI / 2); add(g, new T.TorusGeometry(1.58, .15, 6, 20), M('#bd9259'), -2.7, 3.6, 2.5, Math.PI / 2);
+      tube(g, [-2.7, 3.5, 2.5], [-1.6, 6.8, 0], .16, '#bd9259'); tube(g, [-2.7, 2.4, 2.5], [1.3, 2.4, 0], .13, '#bd9259');
+      add(g, new T.TorusGeometry(.6, .1, 6, 16), M('#bd9259'), 2.2, 3.2, 2.2); add(g, new T.CircleGeometry(.45, 14), M('#d3ded1'), 2.2, 3.2, 2.25); tube(g, [2.2, 3.2, 2.29], [2.45, 3.55, 2.29], .04, '#30383c');
+      for (let i = 0; i < 4; i++) box(g, .3, .16, .18, i % 2 ? '#293337' : '#d5a44e', -1.9 + i * 1.25, 4.4, 1.7);
     } else if (type === 'merc') { // 碉堡：低矮水泥＋射擊孔＋99 課藍色旗
-      box(g, 5, 2.2, 5, '#7a7f80', 0, 0, 0); box(g, 5.4, .4, 5.4, '#5d6264', 0, 2.2, 0);
+      box(g, 5, 2.2, 5, '#50504b', 0, 0, 0); box(g, 5.4, .4, 5.4, '#9a7049', 0, 2.2, 0);
       for (const s of [-1, 1]) box(g, 1.6, .3, .2, '#111', s * 1.2, 1.3, 2.52);
       cyl(g, .07, .07, 3, '#ddd', 2, 2.6, -2); box(g, 1.4, .8, .05, '#1e88e5', 2.7, 4.6, -2); box(g, .5, .3, .06, '#fff', 2.7, 4.85, -1.98);
+      for (const s of [-1, 1]) { box(g, .2, 2.7, 5.45, '#bd9259', s * 2.6, .3, 0); for (let y = .65; y < 2.6; y += .55) { box(g, .92, .18, .18, '#20272b', s * 1.15, y, 2.62); add(g, new T.SphereGeometry(.09, 6, 5), E('#ffb84c', .6), s * 1.15, y + .08, 2.73); } }
+      for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) add(g, new T.BoxGeometry(.42, .45, .42), M('#bd9259'), x, 2.8, z);
+      box(g, 2.2, .28, .22, '#26333a', 0, 2.8, 2.68); for (let i = 0; i < 5; i++) box(g, .25, .12, .24, i % 2 ? '#252d31' : '#e4b64c', -.8 + i * .4, 2.87, 2.83);
     } else if (type === 'robot') { // 工廠：方盒＋齒輪＋黃黑警示條
-      box(g, 5, 3, 5, '#56606a', 0, 0, 0); for (let i = 0; i < 5; i++) box(g, 1, .4, .1, i % 2 ? '#111' : '#ffd23f', -2 + i, .2, 2.55);
-      const gear = add(g, new T.TorusGeometry(1.1, .35, 6, 10), M('#c9a24e'), 0, 3.6, 0, Math.PI / 2); gear.userData.spin = 1.2;
+      box(g, 5, 3, 5, '#4c4b45', 0, 0, 0); for (let i = 0; i < 5; i++) box(g, 1, .4, .1, i % 2 ? '#252b2d' : '#dcae52', -2 + i, .2, 2.55);
+      const gear = add(g, new T.TorusGeometry(1.1, .35, 6, 10), M('#d0a05c'), 0, 3.6, 0, Math.PI / 2); gear.userData.spin = 1.2;
+      for (const s of [-1, 1]) { box(g, .7, 1.4, .2, '#bd9259', s * 2.15, 1.15, 2.57); for (let i = 0; i < 3; i++) box(g, .46, .1, .24, '#293238', s * 2.15, .65 + i * .42, 2.7); }
+      for (let i = 0; i < 4; i++) { const vent = box(g, .18, 1.1, .5, '#333b40', -1.35 + i * .9, 3, -2.2); vent.rotation.z = -.12; }
+      add(g, new T.TorusGeometry(.72, .13, 6, 18), M('#bd9259'), 0, 4.1, 2.58); add(g, new T.SphereGeometry(.49, 8, 6), E('#7df4ff', 1), 0, 4.1, 2.6);
     } else if (type === 'lab') { // 研究院：白色建築＋雷達碟＋發光環
-      box(g, 4.4, 3.4, 4.4, '#e6e9ec', 0, 0, 0); box(g, 4.8, .3, 4.8, '#9aa6ad', 0, 3.4, 0);
-      const dish = add(g, new T.SphereGeometry(1.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), M('#cfd8dc'), 0, 4.6, 0, 2.3); dish.userData.spin = .4;
+      box(g, 4.4, 3.4, 4.4, '#5a5c55', 0, 0, 0); box(g, 4.8, .3, 4.8, '#c09155', 0, 3.4, 0);
+      const dish = add(g, new T.SphereGeometry(1.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), M('#7c7d72'), 0, 4.6, 0, 2.3); dish.userData.spin = .4;
       const ring = add(g, new T.TorusGeometry(2.6, .1, 6, 30), E('#7df4ff', 1.6), 0, 1.8, 0, Math.PI / 2); ring.userData.glow = 1;
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, x = Math.cos(a) * 2.05, z = Math.sin(a) * 2.05; box(g, .46, 3.7, .46, '#bd9259', x, 0, z); for (let y = .65; y < 3.6; y += .85) add(g, new T.SphereGeometry(.1, 7, 5), E(i % 2 ? '#6de7e2' : '#ffb84c', .65), x, y, z); }
+      for (let i = 0; i < 5; i++) box(g, .42, .16, .16, i % 2 ? '#263237' : '#e2b44e', -1.2 + i * .6, .45, 2.3);
     }
+    // 九類可建設設施共用蒸汽龐克舷窗、鉚釘、銅管和狀態燈細節。
+    steampunkTrim(g, type);
     return g;
   }
   function hpBar(g, y) {
@@ -217,18 +380,19 @@ export function createBase(C) {
   function makeAlly(kind, from, extra = {}) {
     let mesh, hp, rng, dmg, cd, r = 46, h = 3;
     if (kind === 'drone') { if (!droneProto) droneProto = C.buildDrone('atk'); mesh = droneProto.clone(); mesh.scale.setScalar(1.4); hp = 900; rng = 40; dmg = 55; cd = 1; r = 44; h = 3.4; }
-    else if (kind === 'fleet') { mesh = C.buildShip(C.equipment(), C.A().look).model; mesh.scale.setScalar(.85); hp = 5000; rng = 50; dmg = 150; cd = 1.2; r = 54; h = 0; }
+    else if (kind === 'fleet') { const built = C.buildShip(C.equipment(), C.A().look); built.kinds = C.missileKinds?.() || []; mesh = built.model; mesh.scale.setScalar(.85); hp = 5000 * (1 + (C.skillMax?.('w2', 'hp') || 0) / 100); rng = 95; dmg = 150; cd = 1.2; r = 54; h = 0; extra.ship = built; extra.skillLoadout = { passives: ['w2', 'w3', 'w6', 'w9'], actives: ['m10', 'c10', 'g10'] }; }
     else if (kind === 'merc') { mesh = squadSprite(extra.sq); hp = 2600; rng = 45; dmg = 120; cd = 1.3; r = 43; h = .6; }
     else { mesh = robotModel(); hp = 4200; rng = 70; dmg = 210; cd = 1.6; r = 31; h = TOP; }
     mesh.position.set(from.x, h, from.z); scene.add(mesh);
     const a = { kind, mesh, hp: hp * hpMul(), max: hp * hpMul(), rng, dmg, cd: Math.random(), cd0: cd, r, h, ang: Math.atan2(from.z, from.x), home: from, ...extra };
+    if (kind === 'fleet') { a.weaponCd = { main: [], gun: [], missile: [] }; for (const slot of Object.keys(a.weaponCd)) a.weaponCd[slot] = (C.equipment()[slot] || []).map(() => 0); a.skillCd = { m10: 18, c10: 20, g10: 20 }; a.skillTimers = {}; a.passiveRanks = Object.fromEntries(['w2', 'w3', 'w6', 'w9'].map(id => [id, 10])); }
     allies.push(a); return a;
   }
   function makeMine(from) {
     const g = new T.Group(); add(g, new T.SphereGeometry(.9, 10, 8), M('#2c3035'), 0, 0, 0);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(g, new T.ConeGeometry(.15, .55, 6), M('#ffd23f'), Math.cos(a) * .95, 0, Math.sin(a) * .95, 0, 0, Math.PI / 2).rotation.y = -a; }
     add(g, new T.SphereGeometry(.2, 8, 6), E('#ff5252', 2), 0, .9, 0);
-    const a = Math.random() * Math.PI * 2, rr = ISLE_R + 6 + Math.random() * 14;
+    const a = Math.random() * Math.PI * 2, rr = ISLE_R + 21 + Math.random() * 14;
     g.position.set(Math.cos(a) * rr, .3, Math.sin(a) * rr); scene.add(g);
     mines.push({ mesh: g, from, t: Math.random() * 6 });
   }
@@ -246,21 +410,27 @@ export function createBase(C) {
   }
   function aim(m) {
     if (!battle) return null;
-    const p = m.group.position, A_ = C.A(); let best = { x: A_.x, z: A_.z, ship: 1 }, bd = Math.hypot(A_.x - p.x, A_.z - p.z) * 1.15; // 稍微偏好打建築
+    const p = m.group.position, A_ = C.A(); let best = B.peace ? null : { x: A_.x, z: A_.z, ship: 1 }, bd = B.peace ? Infinity : Math.hypot(A_.x - p.x, A_.z - p.z) * 1.15; // 和平漫遊時海盜不把本船列為目標
     for (const tg of targets()) { const d = Math.hypot(tg.x - p.x, tg.z - p.z) * (tg.lab ? .8 : 1); if (d < bd) { bd = d; best = tg; } }
     m.baseTg = best; return best;
   }
-  function hurtThing(o, v) {
+  function hurtThing(o, v, attacker) {
     if (!o || o.hp <= 0 || !battle) return;
-    const real = v * 2 * (1 - defOf()); o.hp = Math.max(0, o.hp - real); // 海盜專門攻城：對建築傷害 ×2；建築沒有閃避
+    if (o.invulnT > 0) return;
+    if (o.kind === 'fleet' && attacker) { o.recentRaiders ||= new Map(); o.recentRaiders.set(attacker, battle.t + 3); }
+    const whaleW2 = o.kind === 'fleet' ? (C.skillMax?.('w2', 'a') || 0) / 100 : 0;
+    const whaleW6 = o.kind === 'fleet' ? Math.min(C.skillMax?.('w6', 'm') || 0, (o.recentRaiders?.size || 0) * (C.skillMax?.('w6', 'd') || 0)) / 100 : 0;
+    const real = v * 2 * (1 - Math.min(.85, defOf() + whaleW2 + whaleW6)); o.hp = Math.max(0, o.hp - real); // 海盜專門攻城：對建築傷害 ×2；量產機套用鯨魚堡壘防禦被動
+    if (o.kind === 'fleet' && o.hp > 0 && (o.repairT || 0) <= 0) { o.hp = Math.min(o.max, o.hp + o.max * .05); o.repairT = C.skillMax?.('w3', 'cd') || 6; }
     const pos = o.g ? o.g.position : o.mesh ? o.mesh.position : new T.Vector3();
     C.floatDamage(real, pos.clone().add(new T.Vector3(0, 6, 0)), true);
-    if (o.hp <= 0) down(o);
+    if (o.hp <= 0 && o.kind === 'fleet' && (o.reviveCd || 0) <= 0) { o.hp = o.max * .5; o.reviveCd = C.skillMax?.('w9', 'cd') || 25; o.invulnT = C.skillMax?.('w9', 't') || 2; C.missileFx.boom(o.mesh.position.clone(), 2.4); }
+    else if (o.hp <= 0) down(o);
   }
   function target(m) {
     const tg = m && m.baseTg; if (!battle || !tg || tg.ship) return null;
     const o = tg.o, p = o === lab ? new T.Vector3(0, 6, 0) : o.g ? o.g.position.clone().add(new T.Vector3(0, 2, 0)) : o.mesh.position.clone().add(new T.Vector3(0, 1.5, 0));
-    return { pos: () => (o.hp > 0 ? p.clone() : null), hurt: v => hurtThing(o, v) };
+    return { pos: () => (o.hp > 0 ? p.clone() : null), hurt: (v, attacker) => hurtThing(o, v, attacker) };
   }
   function down(o) {
     C.missileFx.boom((o.g || o.mesh).position.clone().add(new T.Vector3(0, 3, 0)), o === lab ? 4 : 2);
@@ -361,7 +531,7 @@ export function createBase(C) {
       G.S.gold += back; G.UI.toast('🔨 ' + t('拆除「{n}」，退回 💰{g}', { n: t(TYPES[old.type].n), g: fmt(back) }) + (saved ? t('（已驗收的建築只退一半）') : ''));
     } else {
       const b = { type: place.type, gx: c.gx, gz: c.gz }; if (TYPES[b.type].tiers) b.tier = place.tier;
-      const cost = costOf(b); if (G.S.gold < cost) { G.UI.toast(t('金幣不夠（要 💰{g}）', { g: fmt(cost) })); return true; }
+      const cost = costOf(b); if (G.S.gold < cost) { G.UI.goldShort(cost); return true; }
       G.S.gold -= cost; B.spent += cost; B.built.push(b);
     }
     syncBlds(); G.game.save(); panel(); return true;
@@ -390,7 +560,9 @@ export function createBase(C) {
     const pend = pending(B), due = B.status === 'open' && B.next ? when(B.next) : '';
     const btn = (type) => { const T_ = TYPES[type], sel = place.type === type && tool === 'place', cost = T_.tiers ? T_.tiers[sel ? place.tier : 0].cost : T_.cost;
       return `<button class="ab-bbtn ${sel ? 'on' : ''}" data-bs="pick:${type}" title="${t(T_.desc)}"><span>${T_.icon}</span><b>${t(T_.n)}</b><small>💰${fmt(cost)}${cnt[type] ? ' ·×' + cnt[type] : ''}</small></button>`; };
-    box_.innerHTML = `<div class="ab-trh" data-bs="fold"><b>🏝 ${t('深海島嶼')}・${B.status === 'open' ? t('營業中') : t('建設中')}</b><i class="ab-fold">▾</i></div>
+    const folded = box_.classList.contains('mini');
+    const foldLabel = folded ? `＋ ${t('展開建造項目')}` : `－ ${t('收合建造項目')}`;
+    box_.innerHTML = `<div class="ab-trh"><b>🏝 ${t('深海島嶼')}・${B.status === 'open' ? t('營業中') : t('建設中')}</b><button type="button" class="ab-build-toggle" data-bs="fold" aria-expanded="${!folded}">${foldLabel}</button></div>
       <div class="ab-trb">
       <div class="ab-bsrow">🌊 ${t('下一波：第 {w} 波（海盜 ×{n}）', { w: B.wave, n: W.n + W.ghost })}${due ? `<br>⏰ ${t('下次海盜進攻：{t}', { t: due })}` : ''}</div>
       <div class="ab-bgrid">${ORDER.map(btn).join('')}</div>
@@ -398,14 +570,14 @@ export function createBase(C) {
       <p class="dim small">${tool === 'remove' ? t('點島上的建築把它拆掉（還沒驗收的全額退錢，已驗收的退一半）。') : t('「{n}」：{d}。點島上的格子蓋下去。', { n: t(TYPES[place.type].n), d: t(TYPES[place.type].desc) })}</p>
       <div class="ab-trrow"><button class="btn sm ${tool === 'remove' ? 'gold' : ''}" data-bs="tool">🔨 ${tool === 'remove' ? t('拆除中') : t('拆除')}</button>
         ${pend || B.status !== 'open' ? `<button class="btn sm gold" data-bs="done">✅ ${t('完成')}</button>` : `<button class="btn sm" data-bs="taunt">😤 ${t('挑釁')}</button>`}</div>
-      <div class="ab-trrow"><label class="tree-switch"><button class="quest-switch ${B.protect ? 'on' : ''}" data-bs="protect" role="switch" aria-checked="${B.protect}"><i></i></button> 💸 ${t('繳保護費')}（💰${fmt(fee(B.wave))}）</label></div>
+      <div class="ab-trrow"><label class="tree-switch"><button type="button" class="quest-switch" data-bs="protect" role="switch" aria-checked="${B.protect}" aria-label="${t('繳保護費')}" title="${t(B.protect ? '保護費已開啟' : '保護費已關閉')}"><span aria-hidden="true"></span></button> 💸 ${t('繳保護費')}（💰${fmt(fee(B.wave))}）</label></div>
       ${pend ? `<p class="dim small">⚠ ${t('還沒驗收的建築花了 💰{g}：按「完成」後海盜會來攻擊，守住才算數。', { g: fmt(B.spent) })}</p>` : ''}
       ${gasFields(B) ? `<p class="dim small">⛽ ${t('天然氣開採場 ×{n}：每小時 🥫{r}（最多存 {h} 小時）', { n: gasFields(B), r: gasFields(B) * GAS_RATE, h: GAS_MAX_H })}</p>` : ''}
       </div>`;
   }
   function act(k, el) {
     const [a, v] = k.split(':');
-    if (a === 'fold') { root.querySelector('#abBase').classList.toggle('mini'); return; }
+    if (a === 'fold') { root.querySelector('#abBase').classList.toggle('mini'); panel(); return; }
     if (a === 'pick') { place = { type: v, tier: place.type === v ? place.tier : 0 }; tool = 'place'; }
     if (a === 'tier') place.tier = +v;
     if (a === 'tool') tool = tool === 'remove' ? 'place' : 'remove';
@@ -417,6 +589,17 @@ export function createBase(C) {
 
   // ── 每一幀 ───────────────────────────────────────────────────────
   function bar(o) { const f = Math.max(0, o.hp / o.max); o.bar.back.visible = o.bar.fill.visible = !!battle && o.hp > 0 && f < 1; o.bar.fill.scale.x = Math.max(.001, f); o.bar.fill.position.x = -2 * (1 - f); o.bar.fill.material.color.setHSL(f * .33, .9, .5); }
+  function nearestFriendly() {
+    const player = C.A(), candidates = allies.filter(x => x.hp > 0).map(unit => ({ unit, hp: unit.hp, max: unit.max }));
+    if (player?.hp > 0) candidates.push({ player: true, hp: player.hp, max: C.playerMaxHp?.() || player.hp });
+    return candidates.sort((a, b) => a.hp / a.max - b.hp / b.max)[0] || null;
+  }
+  function healUnit(target) {
+    if (target.player) { const A_ = C.A(), max = C.playerMaxHp?.() || A_.hp; A_.hp = Math.min(max, A_.hp + max * .12); }
+    else target.unit.hp = Math.min(target.unit.max, target.unit.hp + target.unit.max * .12);
+    const mesh = target.player ? C.playerShip?.() : target.unit.mesh;
+    if (mesh) C.floatDamage?.(0, mesh.position.clone().add(new T.Vector3(0, 3, 0)), false, '🩹 +12%', 'heal');
+  }
   const nearRaider = (p, r) => { let best = null, bd = r; for (const m of C.monsters) { if (m.hp <= 0 || !m.raid) continue; const d = Math.hypot(m.group.position.x - p.x, m.group.position.z - p.z); if (d < bd) { bd = d; best = m; } } return best; };
   const hitRaw = (m, d) => C.damage(m, d * (1 - (m.def || 0) * .5));
   function fireAt(from, m, dmg, kind) {
@@ -450,17 +633,21 @@ export function createBase(C) {
     }
     // 友軍：繞著島巡邏、打最近的海盜
     for (const a of allies.slice()) {
+      if (a.kind === 'fleet') { a.reviveCd = Math.max(0, (a.reviveCd || 0) - dt); a.repairT = Math.max(0, (a.repairT || 0) - dt); a.invulnT = Math.max(0, (a.invulnT || 0) - dt); a.hp = Math.min(a.max, a.hp + (C.skillMax?.('w3', 'r') || 0) * dt); if (a.hp <= 0 && a.reviveCd <= 0) { a.hp = a.max * .5; a.reviveCd = C.skillMax?.('w9', 'cd') || 25; a.invulnT = C.skillMax?.('w9', 't') || 2; scene.add(a.mesh); C.missileFx.boom(a.mesh.position.clone(), 2.4); } }
       if (a.hp <= 0) { scene.remove(a.mesh); allies.splice(allies.indexOf(a), 1); continue; }
+      if (a.kind === 'fleet') { a.recentRaiders ||= new Map(); for (const [enemy, until] of a.recentRaiders) if (until <= battle.t || enemy.hp <= 0) a.recentRaiders.delete(enemy); }
+      if (a.kind === 'drone') { a.healCd = (a.healCd ?? 5) - dt; if (a.healCd <= 0) { a.healCd += 5; const unit = nearestFriendly(a); if (unit) healUnit(unit); } }
       a.ang += dt * (a.kind === 'robot' ? .12 : a.kind === 'fleet' ? .1 : .25);
       const m = nearRaider(a.mesh.position, a.rng + 15);
       let gx = Math.cos(a.ang) * a.r, gz = Math.sin(a.ang) * a.r;
       if (m && a.kind !== 'robot') { const mp = m.group.position, d = Math.hypot(mp.x - a.mesh.position.x, mp.z - a.mesh.position.z); if (d > a.rng * .7) { gx = mp.x; gz = mp.z; } else { gx = a.mesh.position.x; gz = a.mesh.position.z; } }
       if (Math.hypot(gx, gz) < ISLE_R + 4 && a.kind !== 'robot') { const k = (ISLE_R + 4) / (Math.hypot(gx, gz) || 1); gx *= k; gz *= k; }
-      const p = a.mesh.position, dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz), sp = (a.kind === 'robot' ? 4 : a.kind === 'fleet' ? 8 : 11) * dt;
+      const p = a.mesh.position, dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz), sp = (a.kind === 'robot' ? 4 : a.kind === 'fleet' ? (C.shipSpeed?.() || 8) : 11) * dt;
       if (d > .3) { p.x += dx / d * Math.min(sp, d); p.z += dz / d * Math.min(sp, d); if (a.kind !== 'merc') a.mesh.rotation.y = Math.atan2(-dx, -dz); }
       p.y = a.h + (a.kind === 'robot' ? Math.abs(Math.sin(elapsed * 4)) * .25 : Math.sin(elapsed * 2 + a.ang) * .3);
       a.cd -= dt;
-      if (m && a.cd <= 0 && m.group.position.distanceTo(p) <= a.rng) { a.cd = a.cd0; const from = p.clone().add(new T.Vector3(0, a.kind === 'robot' ? 8.2 : 2, 0)); fireAt(from, m, a.dmg, a.kind); if (a.kind === 'robot') setTimeout(() => m.hp > 0 && on && fireAt(from, m, a.dmg, 'robot'), 160); }
+      if (a.kind === 'fleet') { C.fireFleet?.(a, m, dt); if (m) { for (const id of Object.keys(a.skillCd)) a.skillCd[id] -= dt; if (a.skillCd.m10 <= 0) { a.skillCd.m10 = 18; C.fleetSkill?.(a, 'm10', m); } if (a.skillCd.c10 <= 0) { a.skillCd.c10 = 20; a.skillTimers.c10 = 7; } if (a.skillCd.g10 <= 0) { a.skillCd.g10 = 20; C.fleetSkill?.(a, 'g10', m); } } for (const id of Object.keys(a.skillTimers)) { a.skillTimers[id] -= dt; if (a.skillTimers[id] <= 0) delete a.skillTimers[id]; } }
+      else if (m && a.cd <= 0 && m.group.position.distanceTo(p) <= a.rng) { a.cd = a.cd0; const from = p.clone().add(new T.Vector3(0, a.kind === 'robot' ? 8.2 : 2, 0)); fireAt(from, m, a.dmg, a.kind); if (a.kind === 'robot') setTimeout(() => m.hp > 0 && on && fireAt(from, m, a.dmg, 'robot'), 160); }
     }
     // 水雷：海盜靠近就爆
     for (const mn of mines.slice()) {

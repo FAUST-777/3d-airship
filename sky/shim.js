@@ -31,7 +31,10 @@ G.game = {
   load() {
     let S = getLocal(SAVE);
     if (!S) { S = NEW(); const old = getLocal(OLD); if (old && old.state) { S.gold = Math.max(S.gold, old.state.credits | 0); if (old.state.flightMode && old.state.flightMode.equipment) S.abyss = old.state.flightMode; } }
-    G.S = Object.assign(NEW(), S); delete G.S.cans; G.S.seen ||= {}; return G.S;
+    G.S = Object.assign(NEW(), S); delete G.S.cans; G.S.seen ||= {};
+    const AB = G.S.abyss; // 第 9 輪：艦隊改照騎士版——舊的 4～6 號船 key（fourth／fifth／sixth）換成 ship4～6，陣形拿掉
+    if (AB) { for (const [o, n] of [['fourth', 'ship4'], ['fifth', 'ship5'], ['sixth', 'ship6']]) if (AB[o]) { if (!(AB[n] && AB[n].owned)) AB[n] = AB[o]; delete AB[o]; } delete AB.formation; }
+    return G.S;
   },
   save() { try { localStorage.setItem(SAVE, JSON.stringify(G.S)); } catch (e) { /* 無痕模式 */ } },
   mood() { return G.AD && G.AD.active() ? G.AD.mood() : 'village'; },

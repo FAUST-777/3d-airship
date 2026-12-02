@@ -49,8 +49,9 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 #actions { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10; }
 #actions .act { animation: bob 1.2s ease-in-out infinite; white-space: nowrap; }
 @keyframes bob { 50% { transform: translateY(-3px); } }
-#toast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; width: min(92vw, 520px); }
-#toast div { background: rgba(74, 50, 38, .9); color: #fff; padding: 7px 14px; border-radius: 10px; font-size: 14px; animation: tin .25s ease; text-align: center; }
+#toast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; width: min(92vw, 520px); }
+#toast div.gshort { pointer-events: auto; cursor: pointer; background: rgba(150, 92, 20, .95); outline: 2px solid #ffd54f; }
+#toast div { background: rgba(74, 50, 38, .55); text-shadow: 0 1px 2px #000; /* 第 142 輪：更透明，不擋畫面 */ color: #fff; padding: 7px 14px; border-radius: 10px; font-size: 14px; animation: tin .25s ease; text-align: center; }
 @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
 
 /* 面板（桌機右側、手機下方）*/
@@ -761,6 +762,8 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 .air-atlas footer button:disabled { opacity:.55; cursor:default; }
 .canal-portrait { height:65px; }
 .canal-local-map { width:100%; display:block; image-rendering:pixelated; border:2px solid var(--line); border-radius:8px; }
+.km-map-wrap { position:relative; }
+.km-map-wrap .km-map-tp { z-index:2; }
 
 /* 第 90 輪：湖中女神防衛戰 */
 #tdbar { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); z-index: 25; background: rgba(18, 36, 48, .9); color: #e1f5fe; border: 2px solid #4fc3f7; border-radius: 12px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; font-size: 14px; white-space: nowrap; max-width: 96vw; }
@@ -842,8 +845,8 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 #abyss .ab-bar { height: 10px; background: #e8d9c0; border: 2px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 3px; } #abyss .ab-bar i { display: block; height: 100%; width: 100%; background: #e2735a; }
 #abyss .ab-bar.hp i { background: linear-gradient(90deg, #2e9e4f, #7ed957); }
 #abyss .ab-hull { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); background: rgba(255, 248, 231, .94); border: 3px solid var(--line); border-radius: 14px; padding: 6px 12px; width: min(300px, 60vw); font-weight: 700; font-size: 14px; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
-#abyss .ab-fleet-hp { margin-top: 3px; font-size: 10px; }
-#abyss .ab-fleet-hp .ab-bar { height: 6px; margin-top: 1px; }
+#abyss .ab-fhp { margin-top: 5px; font-size: 11px; }
+#abyss .ab-fhp .ab-bar { height: 7px; margin-top: 2px; }
 #abyss .ab-ctrl { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; }
 #abDmg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 #abyss .ab-num { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 18px; color: #ffe066; text-shadow: 0 2px 0 #4a3226, 0 0 4px #000; white-space: nowrap; } #abyss .ab-num.me { color: #ff6b6b; }
@@ -865,21 +868,6 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 .mbox:has(.sky-escort) { width: min(680px, 100%); }
 .sky-escort p { margin: 8px 0; }
 .sky-escort-card { background: #fff8e8; border: 1px solid #d9bf98; border-radius: 10px; padding: 9px; margin: 8px 0; } .sky-escort-card summary { cursor: pointer; font-weight: 800; }
-.fleet-store { max-height: 78vh; overflow-y: auto; }
-.fleet-store h3 { margin: 10px 0 5px; font-size: 15px; }
-.fleet-note { padding: 7px 9px; border-radius: 8px; background: #fff7df; border: 1px solid #e6cf9f; }
-.fleet-formations { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
-.fleet-formation { min-width: 0; padding: 6px; color: #fff; background: #272a29; border: 2px solid #9a8d78; border-radius: 10px; cursor: pointer; }
-.fleet-formation.selected { border-color: #edb942; box-shadow: 0 0 0 2px #edb94255; }
-.fleet-formation > b { display: block; margin-bottom: 3px; font-size: 13px; }
-.fleet-formation svg { display: block; width: 100%; height: auto; }
-.fleet-formation .fm-frame { fill: #202221; stroke: #f1f1ed; stroke-width: 2; }
-.fleet-formation .fm-ships { font: 700 10px sans-serif; fill: #fff; }
-.fleet-buy-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
-.fleet-buy-card { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; padding: 6px 8px; background: #fff; border: 1px solid #d9bf98; border-radius: 9px; }
-.fleet-buy-card > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.fleet-buy-card small { color: #6d5a4a; font-size: 11px; }
-.fleet-owned { white-space: nowrap; color: #308241; font-weight: 800; font-size: 12px; }
 .sky-escort-offer,.sky-escort-stats span,.sky-escort-part { background: #fff; border: 1px solid #d9bf98; border-radius: 9px; padding: 7px 9px; }
 .sky-escort-stats { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
 .sky-escort-stats span { display: flex; justify-content: space-between; gap: 5px; }
@@ -888,7 +876,6 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 .sky-escort-part { display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: 12px; }
 .sky-escort-part select { max-width: 65%; min-width: 0; }
 @media(max-width:700px) { .sky-escort-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .sky-escort-grid { grid-template-columns: 1fr; } }
-@media(max-width:520px) { .fleet-formations { grid-template-columns: 1fr; } .fleet-formation svg { max-height: 120px; } .fleet-buy-list { grid-template-columns: 1fr; } }
 .ab-tree { display: flex; flex-direction: column; gap: 10px; background: radial-gradient(circle at 50% 30%, #23435a, #0d1e2a); border-radius: 14px; padding: 14px; border: 3px solid var(--line); }
 .ab-row { display: flex; justify-content: space-around; } .ab-node { width: 64px; height: 64px; border-radius: 14px; border: 3px dashed #6f9ea8; color: #9fd8e8; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 22px; } .ab-node small { font-size: 10px; font-weight: 400; }
 #abyss .ab-num.crit { color: #ff9800; font-size: 22px; } #abyss .ab-num.skill { color: #b3e5fc; font-size: 15px; } #abyss .ab-num.heal { color: #7cff6a; } #abyss .ab-num.tox { color: #9ccc65; font-size: 14px; } #abyss .ab-num.bleed { color: #ef5350; font-size: 14px; }
@@ -963,8 +950,12 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 .ab-pre { display: flex; gap: 5px; align-items: center; background: rgba(255,255,255,.55); border: 2px solid #d8c4a0; border-radius: 10px; padding: 4px 6px; }
 .ab-pre > div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ab-pre small { opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #abyss.train .ab-card { display: none; }
+#abyss.ct .ab-card { display: none; } /* 第 130 輪：湖底古神不算下潛深度 */
 #abyss .ab-train { background: rgba(255, 248, 231, .94); border: 3px solid var(--line); border-radius: 14px; padding: 6px 10px; box-shadow: 0 3px 0 rgba(0,0,0,.25); width: 300px; font-size: 13px; }
 #abyss .ab-trh { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#abyss .ab-base .ab-trh { flex-wrap: wrap; justify-content: space-between; cursor: default; }
+#abyss .ab-build-toggle { flex: 0 0 auto; border: 2px solid #b77c36; border-radius: 999px; padding: 5px 10px; background: linear-gradient(#fff2c5,#f6d887); color: #543714; font: inherit; font-size: 12px; font-weight: 700; box-shadow: 0 2px 0 #bf8a43; cursor: pointer; }
+#abyss .ab-build-toggle:hover { filter: brightness(1.04); transform: translateY(-1px); }
 #abyss .ab-trrow { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-weight: 700; flex-wrap: wrap; }
 #abyss .ab-trrow > span { min-width: 56px; } #abyss .ab-trrow input[type=range] { flex: 1; min-width: 90px; }
 #abyss .ab-trstat { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; font-weight: 700; } #abyss .ab-trstat b { color: #0d6e8a; }
@@ -1027,3 +1018,17 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 #abyss .ab-bbtn.on { border-color: #ffb300; background: #fff1c1; box-shadow: 0 0 0 2px #ffd54f; }
 #abyss .ab-base .ab-bar.hp { height: 8px; }
 @media (max-width: 700px) { #abyss .ab-base { width: min(260px, calc(100vw - 150px)); max-height: 48vh; } #abyss .ab-bbtn span { font-size: 14px; } }
+
+/* 第 129 輪：騎士模式左下角移動搖桿（同新鸚鵡螺號） */
+.k-joy { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(96px, calc(env(safe-area-inset-bottom) + 84px)); width: 120px; height: 120px; border-radius: 50%; background: rgba(255, 248, 231, .14); border: 2px solid rgba(255, 248, 231, .28); touch-action: none; z-index: 11; }
+.k-joy[hidden] { display: none; }
+.k-joy i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255, 248, 231, .3); border: 2px solid rgba(74, 50, 38, .3); pointer-events: none; }
+/* 第 140 輪：外觀紀錄（本船／2 號／3 號各自 3 格） */
+.ab-looks > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ab-lslot { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: #fff; border: 1px solid #d9bf98; border-radius: 8px; padding: 3px 6px; }
+.ab-lslot i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0004; display: inline-block; }
+/* 第 142 輪：手機版船體 HP 可摺疊（只留本船 HP） */
+#abyss .ab-hfold { display: none; position: absolute; top: -14px; right: 6px; width: 30px; height: 20px; padding: 0; border: 2px solid var(--line); border-radius: 8px; background: #fff8e7; font-size: 12px; line-height: 14px; cursor: pointer; }
+#abyss.touch .ab-hfold { display: block; }
+#abyss.touch.hfold #abFleetHp, #abyss.touch.hfold #abDr { display: none; }
+@media (max-width: 700px) { #toast div { font-size: 12px; padding: 4px 10px; background: rgba(74, 50, 38, .45); } }

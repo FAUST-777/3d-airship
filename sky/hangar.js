@@ -91,9 +91,14 @@ function talk(k) {
   P.want = null;
   if (k === 'exit') { G.UI.modal(`<h2>🚀 ${t('出航')}</h2><p>${t('打開艙門，飛空艇隨時可以出發。')}</p><div class="mbtns">${close()}<button class="btn gold" data-hg="start">🌊 ${t('開始下潛')}</button></div>`); return; }
   if (k.startsWith('abSq_')) { say(k, '🚓 ' + t(sqName(k.slice(5))) + '・' + t('機殼99課'), ['機殼99課奉命隨艦護航。', '深淵裡要是有什麼東西敢靠近這艘船……就讓它嚐嚐 99 課的厲害。', '（草刈肉子按了按耳邊的通訊器。）', '潛艇的性能，99 課可以幫你調校。'], close() + `<button class="btn gold" data-hg="upg">🔧 ${t('潛艇性能優化')}</button>`); return; }
-  if (k === 'abShop') {
-    const bought = ['escort','third','fourth','fifth','sixth'].some(key=>G.S.abyss?.[key]?.owned);
-    say('abShop', '🚢 ' + t('吸貓嚕狗店長'), ['你好呀～我最近在整理新的護航飛船！', '買下後它們會依照選定陣形跟著主船；裝備與外觀可以在下潛後的機庫整備設定。'], `<button class="btn" data-close>${t('下次一定')}</button><button class="btn gold" data-hg="escort">${bought ? '🛠 管理護航艦隊' : '🚢 購買護航船'}</button>`);
+  if (k === 'abShop') { // 艦隊：照搬貓狗裝盔甲第 141～142 輪（2～6 號船、同本船裝備、60～90%）
+    const A = G.S.abyss || {}, n = ['escort', 'third', 'ship4', 'ship5', 'ship6'].filter(key => A[key] && A[key].owned).length;
+    say('abShop', '🚢 ' + t('吸貓嚕狗店長'), n ? ['艦隊還順利嗎？', n < 5 ? '再多一艘船，下潛會更安心喔！最多可以買到 6 號船！' : '五艘護航船都在你身邊了，真是威風的大艦隊！',
+      '想讓護航船更強的話，我也可以幫你強化，最高到本船的 90%！（70% 以上要花更多錢喔）'] : ['你好呀～我是吸貓嚕狗店長！地上的店開得好好的，可是我一直有個夢想……',
+      '打造一支龐大的艦隊，跟著鸚鵡螺號一起下潛冒險！',
+      '2～6 號船的船體、零件、武器、技能都跟本船一模一樣——本船裝什麼，它們就裝什麼，只有外觀可以不同。',
+      '能力是本船的 60%，之後還能在我這裡強化到 90%。一艘 💰777,777……很貴，但絕對值得！'],
+      `<button class="btn" data-close>${t('關閉')}</button><button class="btn gold" data-hg="escort">🚢 ${t('打造艦隊')}</button>`);
     return;
   }
   const T_ = G.NA.TALK[k]; if (!T_) return;
