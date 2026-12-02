@@ -859,10 +859,12 @@ canvas, .pxi { image-rendering: pixelated; image-rendering: crisp-edges; }
 .ab-part > div:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .ab-part b { font-size: 14px; } .ab-part small { font-size: 12px; color: #6d5a4a; }
 .ab-pa { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .ab-paint { background: #fff; border: 2px solid #e0c9a6; border-radius: 12px; padding: 6px; } .ab-paint > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
+.ab-custom { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; } .ab-custom input { width: 36px; height: 30px; padding: 2px; border: 2px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 .ab-paint button:not(.btn) { width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--line); cursor: pointer; } .ab-paint button.on { outline: 3px solid var(--gold); }
 .mbox:has(.ab-shop), .mbox:has(.ab-skill) { width: min(560px, 100%); }
 .mbox:has(.sky-escort) { width: min(680px, 100%); }
 .sky-escort p { margin: 8px 0; }
+.sky-escort-card { background: #fff8e8; border: 1px solid #d9bf98; border-radius: 10px; padding: 9px; margin: 8px 0; } .sky-escort-card summary { cursor: pointer; font-weight: 800; }
 .sky-escort-offer,.sky-escort-stats span,.sky-escort-part { background: #fff; border: 1px solid #d9bf98; border-radius: 9px; padding: 7px 9px; }
 .sky-escort-stats { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
 .sky-escort-stats span { display: flex; justify-content: space-between; gap: 5px; }
