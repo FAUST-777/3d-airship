@@ -37,7 +37,7 @@ G.game = {
     return G.S;
   },
   save() { try { localStorage.setItem(SAVE, JSON.stringify(G.S)); } catch (e) { /* 無痕模式 */ } },
-  mood() { return G.AD && G.AD.active() ? G.AD.mood() : 'village'; },
+  mood() { return G.AD && G.AD.active() ? G.AD.mood() : 'service'; },
   reset() { localStorage.removeItem(SAVE); location.reload(); },
 };
 G.settings = Object.assign({ bgmOn: true, bgmVol: 50 }, getLocal(PREF) || {});
