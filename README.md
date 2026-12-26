@@ -1,7 +1,7 @@
 > ## 🎮 [立即遊玩《浮空國度》](https://floating-kingdom.vercel.app)
 >
-> **遊戲名稱：** 浮空國度
-> **正式網址：** https://floating-kingdom.vercel.app
+> **遊戲名稱：** 浮空國度<br>
+> **正式網址：** https://floating-kingdom.vercel.app<br>
 > **開發日期：** 2026-11-22 開始開發（最近更新 2026-12-02）
 
 # 浮空國度 · 3d-airship
